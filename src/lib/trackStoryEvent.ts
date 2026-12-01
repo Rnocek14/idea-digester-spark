@@ -54,7 +54,7 @@ export function pillarFromCategory(category?: string | null): ContentPillar {
 type TrackArgs = {
   pillar: ContentPillar;
   eventType: StoryEventType;
-  entityType: "content_queue" | "business_story" | "history_entry" | "event" | "incident" | "guide";
+  entityType: "content_queue" | "business_story" | "history_entry" | "event" | "incident" | "guide" | "community_question";
   entityId?: string | null | undefined;
   slug?: string | null | undefined;
   metadata?: Record<string, unknown> | undefined;
@@ -64,9 +64,11 @@ type TrackArgs = {
  * Log a single reader-engagement event. Fire-and-forget; never throws.
  */
 export async function trackStoryEvent(args: TrackArgs): Promise<void> {
+  if (isNonReader()) return;
   try {
     const path = typeof window !== "undefined" ? window.location.pathname : null;
-    const referrer = typeof document !== "undefined" ? document.referrer || null : null;
+    let referrer: string | null = null;
+    try { if(document.referrer)referrer=new URL(document.referrer).origin; } catch { /* invalid referrer */ }
     await supabase.from("story_events").insert([
       {
         pillar: args.pillar,
@@ -101,7 +103,9 @@ export function currentSessionId(): string {
  * isn't there is not.
  */
 function isNonReader(): boolean {
-  if (typeof navigator === "undefined") return true;
+  if (typeof navigator === "undefined" || typeof window === "undefined") return true;
+  if (navigator.doNotTrack === "1") return true;
+  if (!["lakegenevabrief.com","www.lakegenevabrief.com","lakegeneva.citybrief.info"].includes(window.location.hostname)) return true;
   const ua = navigator.userAgent || "";
   if (!ua) return true;
   if (/Prerender|HeadlessChrome|Playwright|Puppeteer/i.test(ua)) return true;

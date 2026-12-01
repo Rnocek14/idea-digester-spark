@@ -109,9 +109,7 @@ export function Privacy() {
           waitlist (with your email and zip) so we know where to launch next.
         </li>
         <li>
-          <strong>Reading activity</strong> — anonymous, aggregate signals (opens, clicks,
-          which stories get read) that tell us what coverage matters. We use a random
-          session identifier, not an account or profile of you.
+          <strong>Reading activity</strong> — limited website signals such as clicks and completed-read events, associated with a random browser identifier. We use aggregate reports to improve coverage, not to identify individual readers. Browser Do Not Track is respected by our updated story-event logging. Older email editions may contain recipient-linked open and click tracking.
         </li>
       </ul>
 

@@ -2,226 +2,70 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.84.0";
 import { Resend } from "https://esm.sh/resend@4.0.0";
 import { requireAdmin } from "../_shared/auth.ts";
+import { deliveryBlock, localEditionDate, type Edition } from "../_shared/newsletterGate.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+const corsHeaders={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type"};
+const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...corsHeaders,"Content-Type":"application/json"}});
+type Subscriber={id:string;email:string;unsubscribe_token:string;tags?:string[]|null};
+serve(async(req)=>{
+  if(req.method==="OPTIONS")return new Response(null,{headers:corsHeaders});
+  if(req.method!=="POST")return json({success:false,error:"Method not allowed"},405);
+  const auth=await requireAdmin(req);if(auth)return auth;
+  try{
+    const {newsletter_id}=await req.json();
+    if(typeof newsletter_id!=="string"||!newsletter_id)return json({success:false,error:"Newsletter ID required"},400);
+    const url=Deno.env.get("SUPABASE_URL")!, key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, resendKey=Deno.env.get("RESEND_API_KEY");
+    if(!resendKey)return json({success:false,error:"Email provider not configured"},503);
+    const db=createClient(url,key);
+    const {data:edition,error:readError}=await db.from("newsletters").select("*").eq("id",newsletter_id).maybeSingle();
+    if(readError)throw readError;
+    if(!edition)return json({success:false,error:"Edition not found"},404);
+    const {data:settings,error:settingsError}=await db.from("system_settings").select("value").eq("key","automation").maybeSingle();
+    const {data:kill,error:killError}=await db.from("system_settings").select("value").eq("key","newsletter_kill_switch").maybeSingle();
+    if(settingsError||killError)throw settingsError||killError;
+    if(kill?.value===true||settings?.value?.enabled===false||settings?.value?.newsletter_enabled===false)return json({success:false,status:"blocked",error:"Newsletter sending paused"},409);
+    const dailyEnabled=settings?.value?.daily_newsletter_send_enabled===true;
+    const reason=deliveryBlock(edition as Edition,localEditionDate(),dailyEnabled);
+    if(reason)return json({success:false,status:"blocked",error:reason},409);
+    // The legacy audience uses NULL city UUIDs. No cross-city broadcasts.
+    const {data:rows,error:subError}=await db.from("subscribers").select("id,email,unsubscribe_token,tags").eq("status","active").is("city_id",null).limit(1000);
+    if(subError)throw subError;
+    // Existing weekly subscribers have not consented to a new daily cadence.
+    const audience=((rows||[]) as Subscriber[]).filter(s=>(edition.newsletter_type==="weekend"||s.tags?.includes("daily-brief-opt-in"))&&s.unsubscribe_token&&s.email);
+    if((rows||[]).length>=1000)return json({success:false,status:"blocked",error:"Audience exceeds pilot send limit; use a paginated delivery queue"},409);
+    if(!audience.length)return json({success:false,status:"blocked",error:"No eligible active subscribers"},409);
 
-interface Subscriber {
-  id: string;
-  email: string;
-  unsubscribe_token: string;
-}
-
-serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
-  }
-
-  const authFail = await requireAdmin(req);
-  if (authFail) return authFail;
-
-  try {
-    const { newsletter_id } = await req.json();
-    
-    if (!newsletter_id) {
-      throw new Error("newsletter_id is required");
+    // Use the existing error status as a fail-closed claim until a durable
+    // delivery ledger is introduced. One conditional write wins. A crash or
+    // unknown provider result is never automatically retried.
+    const {data:claim,error:claimError}=await db.from("newsletters").update({status:"error",error_message:"Delivery attempt in progress or unresolved; review provider records before retry."})
+      .eq("id",newsletter_id).eq("status","ready").is("sent_at",null).select("id").maybeSingle();
+    if(claimError)throw claimError;
+    if(!claim)return json({success:false,status:"blocked",error:"Edition already claimed or no longer ready"},409);
+    const resend=new Resend(resendKey);
+    let sent=0,failed=0;
+    for(const subscriber of audience){
+      try{
+        // Recheck consent immediately before the individual send.
+        const {data:current,error:currentError}=await db.from("subscribers").select("id,email,unsubscribe_token,tags").eq("id",subscriber.id).eq("status","active").is("city_id",null).maybeSingle();
+        if(currentError||!current||!current.email||!current.unsubscribe_token||((edition.newsletter_type||"daily")==="daily"&&!current.tags?.includes("daily-brief-opt-in"))){failed++;continue;}
+        const unsub=url+"/functions/v1/unsubscribe?token="+encodeURIComponent(current.unsubscribe_token);
+        // Keep original article links (no new recipient-linked pixels or URL rewriting).
+        // Existing rendered sponsor links may already have newsletter-level attribution.
+        const html=edition.html_body.replace(/\[UNSUBSCRIBE_URL\]/g,unsub);
+        const text=edition.text_body.replace(/\[UNSUBSCRIBE_URL\]/g,unsub);
+        const {data,error}=await resend.emails.send({from:"Lake Geneva Brief <newsletter@citybrief.info>",to:current.email,subject:edition.subject,html,text});
+        if(error||!data?.id)failed++;else sent++;
+        await new Promise(resolve=>setTimeout(resolve,150));
+      }catch{failed++;}
     }
-
-    console.log(`📧 Sending newsletter ${newsletter_id}...`);
-
-    // Initialize Supabase client with service role
-    const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    
-    if (!supabaseUrl || !supabaseServiceKey) {
-      throw new Error("Missing Supabase environment variables");
-    }
-
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
-
-    // Fetch newsletter
-    const { data: newsletter, error: fetchError } = await supabase
-      .from("newsletters")
-      .select("*")
-      .eq("id", newsletter_id)
-      .single();
-
-    if (fetchError) throw fetchError;
-    if (!newsletter) throw new Error("Newsletter not found");
-
-    // Only send if status is 'ready'
-    if (newsletter.status !== "ready") {
-      throw new Error(`Newsletter status is '${newsletter.status}', can only send 'ready' newsletters`);
-    }
-
-    // GUARD: Never send a newsletter with 0 stories
-    if (newsletter.story_count === 0 || !newsletter.story_ids || newsletter.story_ids.length === 0) {
-      console.log(`⛔ Refusing to send newsletter with 0 stories (story_count=${newsletter.story_count})`);
-      
-      // Mark as skipped instead
-      await supabase
-        .from("newsletters")
-        .update({ 
-          status: "skipped", 
-          metadata: { ...(newsletter.metadata || {}), skipped_reason: "zero_stories_send_gate" }
-        })
-        .eq("id", newsletter_id);
-      
-      return new Response(
-        JSON.stringify({
-          success: false,
-          newsletter_id,
-          message: "Newsletter has 0 stories — send blocked. Marked as skipped.",
-          skipped_reason: "zero_stories_send_gate"
-        }),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
-      );
-    }
-
-    // Send newsletter
-    const { sent, failed } = await sendNewsletterEmail(supabase, newsletter, supabaseUrl);
-    
-    if (sent > 0) {
-      // Update newsletter status to sent
-      await supabase
-        .from("newsletters")
-        .update({ status: "sent", sent_at: new Date().toISOString() })
-        .eq("id", newsletter_id);
-      
-      console.log(`✅ Newsletter sent to ${sent} subscribers (${failed} failed)`);
-      
-      return new Response(
-        JSON.stringify({
-          success: true,
-          newsletter_id,
-          sent_count: sent,
-          failed_count: failed,
-          message: `Newsletter sent to ${sent} subscribers`
-        }),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
-      );
-    } else {
-      throw new Error("No emails were sent");
-    }
-
-  } catch (error: any) {
-    console.error("❌ Send newsletter error:", error);
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 500 }
-    );
-  }
+    const status=sent>0?"sent":"error";
+    const {error:updateError}=await db.from("newsletters").update({
+      status,sent_at:sent>0?new Date().toISOString():null,
+      error_message:failed? `${failed} recipient(s) not confirmed accepted. Do not resend the edition automatically.`:null,
+      metadata:{...(edition.metadata||{}),delivery_accepted:sent,delivery_unconfirmed:failed}
+    }).eq("id",newsletter_id).eq("status","error");
+    if(updateError)return json({success:false,status:"error",sent_count:sent,failed_count:failed,error:"Provider results not saved; review before any retry"},500);
+    return json({success:sent>0,status,newsletter_id,sent_count:sent,failed_count:failed,message:sent>0?`${sent} accepted by email provider; ${failed} unconfirmed.`:"No provider acceptances confirmed; review before retry."},sent>0?200:502);
+  }catch(err){console.error("[send-newsletter] request failed");return json({success:false,error:"Unable to complete delivery safely"},500);}
 });
-
-// Add tracking pixel to HTML
-function addTrackingPixel(htmlBody: string, newsletterId: string, subscriberId: string, baseUrl: string): string {
-  const trackingPixelUrl = `${baseUrl}/functions/v1/track-open?nid=${newsletterId}&sid=${subscriberId}`;
-  const trackingPixel = `<img src="${trackingPixelUrl}" width="1" height="1" alt="" style="display:block;" />`;
-  
-  // Insert before </body> if exists, otherwise at end
-  if (htmlBody.includes('</body>')) {
-    return htmlBody.replace('</body>', `${trackingPixel}</body>`);
-  }
-  return htmlBody + trackingPixel;
-}
-
-// Rewrite all links to use click tracking
-function rewriteLinksForTracking(htmlBody: string, newsletterId: string, subscriberId: string, baseUrl: string): string {
-  // Match href="..." or href='...'
-  const linkRegex = /href=["']([^"']+)["']/gi;
-  
-  return htmlBody.replace(linkRegex, (match, url) => {
-    // Skip tracking for unsubscribe links, anchors, mailto, tel
-    if (url.includes('unsubscribe') || url.startsWith('#') || url.startsWith('mailto:') || url.startsWith('tel:')) {
-      return match;
-    }
-    
-    // Build tracking URL
-    const encodedUrl = encodeURIComponent(url);
-    const trackingUrl = `${baseUrl}/functions/v1/track-click?nid=${newsletterId}&sid=${subscriberId}&url=${encodedUrl}`;
-    
-    return `href="${trackingUrl}"`;
-  });
-}
-
-// Send newsletter to subscribers via Resend
-async function sendNewsletterEmail(supabase: any, newsletter: any, supabaseUrl: string) {
-  const resendApiKey = Deno.env.get("RESEND_API_KEY");
-  if (!resendApiKey) {
-    console.error("❌ RESEND_API_KEY not configured");
-    return { sent: 0, failed: 0 };
-  }
-
-  const resend = new Resend(resendApiKey);
-
-  // Fetch active subscribers
-  const { data: subscribers, error: subError } = await supabase
-    .from("subscribers")
-    .select("id, email, unsubscribe_token")
-    .eq("status", "active");
-
-  if (subError) {
-    console.error("Failed to fetch subscribers:", subError);
-    return { sent: 0, failed: 0 };
-  }
-
-  if (!subscribers || subscribers.length === 0) {
-    console.log("⚠️ No active subscribers found");
-    return { sent: 0, failed: 0 };
-  }
-
-  console.log(`📧 Sending to ${subscribers.length} subscribers...`);
-
-  // Send in batches of 100
-  const batchSize = 100;
-  let sent = 0;
-  let failed = 0;
-
-  for (let i = 0; i < subscribers.length; i += batchSize) {
-    const batch = subscribers.slice(i, i + batchSize);
-    
-    for (const subscriber of batch) {
-      try {
-        // Replace placeholder unsubscribe link with real token-based link
-        const unsubscribeUrl = `${supabaseUrl}/functions/v1/unsubscribe?token=${subscriber.unsubscribe_token}`;
-        let htmlBody = newsletter.html_body.replace(
-          /\[UNSUBSCRIBE_URL\]/g,
-          unsubscribeUrl
-        );
-        const textBody = newsletter.text_body.replace(
-          /\[UNSUBSCRIBE_URL\]/g,
-          unsubscribeUrl
-        );
-
-        // Add tracking pixel and rewrite links
-        htmlBody = rewriteLinksForTracking(htmlBody, newsletter.id, subscriber.id, supabaseUrl);
-        htmlBody = addTrackingPixel(htmlBody, newsletter.id, subscriber.id, supabaseUrl);
-
-        const { error: sendError } = await resend.emails.send({
-          from: "Lake Geneva Brief <newsletter@citybrief.info>",
-          to: subscriber.email,
-          subject: newsletter.subject,
-          html: htmlBody,
-          text: textBody,
-        });
-
-        if (sendError) {
-          console.error(`Failed to send to ${subscriber.email}:`, sendError);
-          failed++;
-        } else {
-          sent++;
-        }
-        
-        // Small delay to avoid rate limiting
-        await new Promise(resolve => setTimeout(resolve, 100));
-      } catch (error) {
-        console.error(`Error sending to ${subscriber.email}:`, error);
-        failed++;
-      }
-    }
-  }
-
-  return { sent, failed };
-}

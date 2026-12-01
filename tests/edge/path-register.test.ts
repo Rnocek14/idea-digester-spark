@@ -248,24 +248,32 @@ test("an unknown token is rejected without confirming whether it exists", async 
 // visit — server-side geofence verification
 // ---------------------------------------------------------------------------
 
-test("standing at a stop records a verified visit", async () => {
-  const res = await post({
-    action: "visit",
-    claim_token: "spw_abc",
-    stop_slug: "library-park",
-    latitude: 42.5915,
-    longitude: -88.4334,
-    accuracy_m: 8,
+for (const { at, season, visitDate } of [
+  { at: "2026-07-01T15:00:00Z", season: "summer", visitDate: "2026-07-01" },
+  { at: "2026-12-01T15:00:00Z", season: "winter", visitDate: "2026-12-01" },
+  { at: "2026-12-01T02:00:00Z", season: "fall", visitDate: "2026-11-30" },
+]) {
+  test(`standing at a stop records a verified ${season} visit (${at})`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date(at) });
+    const res = await post({
+      action: "visit",
+      claim_token: "spw_abc",
+      stop_slug: "library-park",
+      latitude: 42.5915,
+      longitude: -88.4334,
+      accuracy_m: 8,
+    });
+    assert.equal(res.status, 200);
+    const upsert = callsFor(sharedCalls, "path_stop_visits", "upsert")[0];
+    assert.ok(upsert, "expected the visit to be written");
+    const payload = upsert.payload as Record<string, unknown>;
+    assert.equal(payload.stop_id, "s1");
+    assert.equal(payload.verification, "verified");
+    assert.equal(payload.season, season);
+    assert.equal(payload.visit_date, visitDate);
+    assert.equal(payload.distance_m, 0);
   });
-  assert.equal(res.status, 200);
-  const upsert = callsFor(sharedCalls, "path_stop_visits", "upsert")[0];
-  assert.ok(upsert, "expected the visit to be written");
-  const payload = upsert.payload as Record<string, unknown>;
-  assert.equal(payload.stop_id, "s1");
-  assert.equal(payload.verification, "verified");
-  assert.equal(payload.season, "summer");
-  assert.equal(payload.distance_m, 0);
-});
+}
 
 test("a client claiming a stop it is nowhere near is refused", async () => {
   const res = await post({

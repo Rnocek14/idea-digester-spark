@@ -1,9 +1,14 @@
+import { validBriefSchedule, scheduleOptions } from "../_shared/briefScheduler.ts";
+import { requireAdmin } from "../_shared/auth.ts";
+import { localEditionDate, requestNewsletterDelivery } from "../_shared/newsletterGate.ts";
+import { lakeGenevaLocality } from "../_shared/lakeGenevaLocality.ts";
+import { sourceEventDate } from "../_shared/eventDates.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-brief-schedule-secret",
 };
 
 interface Story {
@@ -31,8 +36,11 @@ serve(async (req: Request) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  const scheduled=await validBriefSchedule(req);
+  if(!scheduled){const authFail=await requireAdmin(req);if(authFail)return authFail;}
   try {
-    const { sendNow = false, force = false } = await req.json().catch(() => ({}));
+    const {force,sendNow,authProbe}=scheduleOptions(await req.json().catch(()=>({})),scheduled);
+    if(authProbe)return new Response(JSON.stringify({ok:true,scope:"newsletter_generation_only"}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -55,69 +63,41 @@ serve(async (req: Request) => {
       );
     }
 
-    // Calculate upcoming weekend (Friday-Sunday)
     const today = new Date();
-    const dayOfWeek = today.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
-    
-    // Find next Friday
-    const daysUntilFriday = dayOfWeek <= 4 ? (5 - dayOfWeek) : (12 - dayOfWeek);
-    const friday = new Date(today);
-    friday.setDate(today.getDate() + daysUntilFriday);
-    friday.setHours(0, 0, 0, 0);
-    
-    const sunday = new Date(friday);
-    sunday.setDate(friday.getDate() + 2);
-    sunday.setHours(23, 59, 59, 999);
-
-    const fridayStr = friday.toISOString().slice(0, 10);
-    const sundayStr = sunday.toISOString().slice(0, 10);
+    const localDay=localEditionDate(today);
+    const friday=new Date(localDay+"T12:00:00Z");
+    const weekday=friday.getUTCDay();
+    const offset=weekday===0?-2:weekday===6?-1:5-weekday;
+    friday.setUTCDate(friday.getUTCDate()+offset);
+    const sunday=new Date(friday);sunday.setUTCDate(sunday.getUTCDate()+2);
+    const fridayStr=friday.toISOString().slice(0,10),sundayStr=sunday.toISOString().slice(0,10);
 
     console.log(`[Weekend Guide] Looking for events from ${fridayStr} to ${sundayStr}`);
 
     // Check for existing weekend newsletter this week
-    const { data: existingNewsletter } = await supabase
+    const { data: existingNewsletter, error: existingError } = await supabase
       .from("newsletters")
-      .select("id, status, sent_at")
-      .eq("newsletter_type", "weekend")
-      .gte("created_at", getWeekStart(today).toISOString())
+      .select("id, status, sent_at, newsletter_type")
+      .eq("city_id","default")
+      .eq("newsletter_type","weekend")
+      .eq("edition_date",fridayStr)
       .maybeSingle();
 
-    if (existingNewsletter) {
-      console.log(`[Weekend Guide] Already have weekend newsletter for this week: ${existingNewsletter.id}`);
-      
-      // If sendNow requested and newsletter is ready but not sent, send it
-      if (sendNow && existingNewsletter.status === "ready" && !existingNewsletter.sent_at) {
-        console.log("[Weekend Guide] Sending existing ready newsletter...");
-        const result = await sendNewsletterEmail(supabase, existingNewsletter.id);
-        
-        await supabase
-          .from("newsletters")
-          .update({ status: "sent", sent_at: new Date().toISOString() })
-          .eq("id", existingNewsletter.id);
-        
-        return new Response(
-          JSON.stringify({ status: "sent", newsletter_id: existingNewsletter.id, ...result }),
-          { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
+    if(existingError)throw existingError;
+    if(existingNewsletter){
+      if(sendNow&&!force&&existingNewsletter.status==="ready"&&!existingNewsletter.sent_at){
+        const result=await requestNewsletterDelivery(supabaseUrl,supabaseKey,existingNewsletter.id);
+        return new Response(JSON.stringify({...result,newsletter_id:existingNewsletter.id}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
       }
-      
-      // If force=true, delete existing and regenerate
-      if (force) {
-        console.log("[Weekend Guide] Force mode: deleting existing newsletter to regenerate");
-        await supabase.from("newsletters").delete().eq("id", existingNewsletter.id);
-      } else {
-        return new Response(
-          JSON.stringify({ status: "exists", newsletter_id: existingNewsletter.id }),
-          { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
+      return new Response(JSON.stringify({status:"exists",newsletter_id:existingNewsletter.id}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
     }
 
     // Fetch weekend events
-    const { data: weekendEvents, error: eventsError } = await supabase
+    const { data: rawWeekendEvents, error: eventsError } = await supabase
       .from("content_queue")
       .select("*")
-      .in("status", ["approved", "auto_published", "published"])
+      .eq("city_id","default").gte("geo_tier",1).lte("geo_tier",2)
+      .in("status", ["auto_published", "published"])
       .eq("safety_level", "safe")
       .in("category", ["events", "entertainment", "dining", "community"])
       .gte("event_date", fridayStr)
@@ -130,16 +110,21 @@ serve(async (req: Request) => {
       throw eventsError;
     }
 
-    console.log(`[Weekend Guide] Found ${weekendEvents?.length || 0} weekend events`);
+    const weekendEvents=(rawWeekendEvents||[]).filter(e=>{
+      const declared=sourceEventDate(e.title,e.content||"");
+      return (!declared||declared===e.event_date)&&!/^\s*(?:canceled|cancelled)\s*[:–—-]/i.test(e.title)&&lakeGenevaLocality(e.title,e.content||"").tier>0;
+    });
+    console.log(`[Weekend Guide] Found ${weekendEvents.length} source-qualified weekend events`);
 
     // Fetch top stories of the week (last 7 days, hyperlocal only, no weather/alerts)
     const weekAgo = new Date();
     weekAgo.setDate(weekAgo.getDate() - 7);
     
-    const { data: topStories, error: storiesError } = await supabase
+    const { data: rawTopStories, error: storiesError } = await supabase
       .from("content_queue")
       .select("*")
-      .in("status", ["approved", "auto_published", "published"])
+      .eq("city_id","default").gte("geo_tier",1).lte("geo_tier",2)
+      .in("status", ["auto_published", "published"])
       .eq("safety_level", "safe")
       .not("category", "in", "(events,entertainment,weather,alerts)")
       .gte("geo_tier", 1) // Only hyperlocal (Lake Geneva + Walworth County)
@@ -154,7 +139,8 @@ serve(async (req: Request) => {
       throw storiesError;
     }
 
-    console.log(`[Weekend Guide] Found ${topStories?.length || 0} top stories from the week`);
+    const topStories=(rawTopStories||[]).filter(s=>lakeGenevaLocality(s.title,s.content||"").tier>0);
+    console.log(`[Weekend Guide] Found ${topStories.length} source-qualified stories`);
 
     // Fetch featured sponsor for the weekend
     const { data: featuredSponsor } = await supabase
@@ -320,20 +306,9 @@ serve(async (req: Request) => {
       details: { event_count: eventCount, story_count: storyCount, weekend_range: weekendRange },
     });
 
-    // Send immediately if requested
-    if (sendNow) {
-      console.log("[Weekend Guide] sendNow=true, sending immediately...");
-      const result = await sendNewsletterEmail(supabase, newsletter.id);
-      
-      await supabase
-        .from("newsletters")
-        .update({ status: "sent", sent_at: new Date().toISOString() })
-        .eq("id", newsletter.id);
-
-      return new Response(
-        JSON.stringify({ status: "sent", newsletter_id: newsletter.id, ...result }),
-        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+    if(sendNow){
+      const result=await requestNewsletterDelivery(supabaseUrl,supabaseKey,newsletter.id);
+      return new Response(JSON.stringify({...result,newsletter_id:newsletter.id}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
     }
 
     return new Response(
@@ -773,87 +748,3 @@ function rewriteLinksForTracking(htmlBody: string, newsletterId: string, subscri
   });
 }
 
-async function sendNewsletterEmail(
-  supabase: any,
-  newsletterId: string
-): Promise<{ sent: number; failed: number }> {
-  const resendApiKey = Deno.env.get("RESEND_API_KEY");
-  if (!resendApiKey) {
-    throw new Error("RESEND_API_KEY not configured");
-  }
-
-  const baseUrl = Deno.env.get("APP_BASE_URL") || "https://lakegeneva.citybrief.info";
-
-  // Get newsletter
-  const { data: newsletter, error: nlError } = await supabase
-    .from("newsletters")
-    .select("*")
-    .eq("id", newsletterId)
-    .single();
-
-  if (nlError || !newsletter) {
-    throw new Error(`Newsletter not found: ${newsletterId}`);
-  }
-
-  // Get active subscribers
-  const { data: subscribers, error: subError } = await supabase
-    .from("subscribers")
-    .select("id, email, unsubscribe_token")
-    .eq("status", "active");
-
-  if (subError) {
-    throw new Error(`Failed to fetch subscribers: ${subError.message}`);
-  }
-
-  console.log(`[Weekend Guide] Sending to ${subscribers?.length || 0} subscribers...`);
-
-  let sent = 0;
-  let failed = 0;
-
-  for (const subscriber of subscribers || []) {
-    try {
-      const unsubscribeUrl = `${baseUrl}/unsubscribe?token=${subscriber.unsubscribe_token}`;
-      let htmlBody = newsletter.html_body.replace(/\[UNSUBSCRIBE_URL\]/g, unsubscribeUrl);
-      let textBody = newsletter.text_body.replace(/\[UNSUBSCRIBE_URL\]/g, unsubscribeUrl);
-
-      // Rewrite links for click tracking (including job clicks)
-      htmlBody = rewriteLinksForTracking(htmlBody, newsletterId, subscriber.id, baseUrl);
-
-      // Add tracking pixel
-      const trackingPixel = `<img src="${baseUrl}/functions/v1/track-open?nid=${newsletterId}&sid=${subscriber.id}" width="1" height="1" style="display:none;" alt="" />`;
-      htmlBody = htmlBody.replace("</body>", `${trackingPixel}</body>`);
-
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${resendApiKey}`,
-        },
-        body: JSON.stringify({
-          from: "Lake Geneva Brief <newsletter@citybrief.info>",
-          to: [subscriber.email],
-          subject: newsletter.subject,
-          html: htmlBody,
-          text: textBody,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`Resend API error: ${response.status}`);
-      }
-
-      sent++;
-      console.log(`[Weekend Guide] Sent to ${subscriber.email}`);
-
-      // Small delay to avoid rate limiting
-      await new Promise(resolve => setTimeout(resolve, 100));
-    } catch (error) {
-      failed++;
-      console.error(`[Weekend Guide] Failed to send to ${subscriber.email}:`, error);
-    }
-  }
-
-  console.log(`[Weekend Guide] Complete: ${sent} sent, ${failed} failed`);
-
-  return { sent, failed };
-}

@@ -1,10 +1,12 @@
+import { useEffect, useState } from "react";
+import { useCityConfig } from "@/hooks/useCityConfig";
+import { incidentListingState } from "@/lib/briefEditorial";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Link } from "@/lib/router-compat";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AlertTriangle, Flame, Car, CloudLightning, Shield, Zap, ChevronRight, Construction, TrafficCone, Cone } from "lucide-react";
 import QuickReportIncident from "./QuickReportIncident";
-import { getCityId, maybeCity, runCityScoped } from "@/lib/cityId";
 
 type IncidentUpdate = {
   is_verified: boolean;
@@ -52,7 +54,8 @@ function isLocalIncident(title: string, location: string | null): boolean {
   const titleLower = title.toLowerCase();
   const locationLower = (location || '').toLowerCase();
 
-  // Priority 1: Check for non-local keywords FIRST - exclude if found
+  // A structured local location can accompany a regional NWS office name.
+  if (LOCAL_KEYWORDS.some(keyword => locationLower.includes(keyword))) return true;
   const hasNonLocalKeyword = NON_LOCAL_KEYWORDS.some(keyword => titleLower.includes(keyword));
   if (hasNonLocalKeyword) return false;
 
@@ -67,10 +70,6 @@ function isLocalIncident(title: string, location: string | null): boolean {
   // Priority 4: Check for local keywords in title
   const titleHasLocal = LOCAL_KEYWORDS.some(keyword => titleLower.includes(keyword));
   if (titleHasLocal) return true;
-
-  // Priority 5: Weather alerts from "NWS Milwaukee" are regional and cover our area
-  const isNWSAlert = titleLower.includes('nws milwaukee') || titleLower.includes('nws sullivan');
-  if (isNWSAlert) return true;
 
   // STRICT MODE: If no positive local signal found, exclude it
   // This prevents ambiguous/unknown incidents from appearing
@@ -103,12 +102,13 @@ type LiveIncidentsSidebarProps = {
   showCloseButton?: boolean | undefined;
 };
 
-export default function LiveIncidentsSidebar({ onHide, showCloseButton = false }: LiveIncidentsSidebarProps) {
-  const { data: incidents } = useQuery({
-    queryKey: ["incidents-sidebar"],
+/** Both Right Now surfaces use the same city-scoped listing and status. */
+export function useIncidentStatus() {
+  const { id: cityId } = useCityConfig();
+  const query = useQuery({
+    queryKey: ["incidents-sidebar", cityId],
     queryFn: async () => {
-      const { data, error } = await runCityScoped((scoped) =>
-        maybeCity(supabase
+      const { data, error } = await supabase
         .from("incidents")
         .select(`
           id,
@@ -121,18 +121,18 @@ export default function LiveIncidentsSidebar({ onHide, showCloseButton = false }
           incident_updates (
             is_verified
           )
-        `), scoped)
+        `)
+        .eq("city_id", cityId)
         .in("status", ["active", "developing", "monitoring"])
         .order("status", { ascending: true })
         .order("updated_at", { ascending: false })
-        .limit(10)
-      ); // Fetch more to filter
+        .limit(50); // Filter the local listings before choosing the visible five.
 
       if (error) throw error;
       
       // Map and filter to only local incidents
       return ((data as IncidentRaw[]) || [])
-        .filter(incident => isLocalIncident(incident.title, incident.location))
+        .filter(incident => cityId !== "default" || isLocalIncident(incident.title, incident.location))
         .slice(0, 5) // Take top 5 after filtering
         .map((incident) => {
           const updates = incident.incident_updates || [];
@@ -150,32 +150,42 @@ export default function LiveIncidentsSidebar({ onHide, showCloseButton = false }
         });
     },
     refetchInterval: 30000,
+    staleTime: 30000,
+    retry: 1,
   });
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setTick((tick) => tick + 1), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  return { ...query, presentation: incidentListingState(query.data, query.isError, query.dataUpdatedAt) };
+}
 
-  // Quiet-day recap: recent resolved incidents prove the wire works even when
-  // nothing is live right now ("quiet" should read as competence, not absence).
-  const { data: recentResolved } = useQuery({
-    queryKey: ["incidents-sidebar-resolved"],
+export default function LiveIncidentsSidebar({ onHide, showCloseButton = false }: LiveIncidentsSidebarProps) {
+  const { id: cityId } = useCityConfig();
+  const { data: incidents, presentation } = useIncidentStatus();
+  const { data: recentResolved, isSuccess: historyAvailable, isError: historyError } = useQuery({
+    queryKey: ["incidents-sidebar-resolved", cityId],
     queryFn: async () => {
       const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-      const { data, error } = await runCityScoped((scoped) =>
-        maybeCity(supabase
+      const { data, error } = await supabase
         .from("incidents")
-        .select("id, slug, title, location, resolved_at"), scoped)
+        .select("id, slug, title, location, resolved_at")
+        .eq("city_id", cityId)
         .eq("status", "resolved")
         .gte("resolved_at", sevenDaysAgo)
         .order("resolved_at", { ascending: false })
-        .limit(20)
-      );
+        .limit(20);
 
       if (error) throw error;
-      return (data || []).filter((i) => isLocalIncident(i.title, i.location));
+      return (data || []).filter((i) => cityId !== "default" || isLocalIncident(i.title, i.location));
     },
     refetchInterval: 5 * 60 * 1000,
   });
 
   const hasIncidents = incidents && incidents.length > 0;
-  const hasActive = incidents?.some(i => i.status === "active");
+  const hasActive = presentation === "active";
+  const hasMonitoring = presentation === "monitoring";
   const resolvedCount = recentResolved?.length ?? 0;
   const latestResolved = recentResolved?.[0];
 
@@ -202,16 +212,16 @@ export default function LiveIncidentsSidebar({ onHide, showCloseButton = false }
   };
 
   return (
-    <Card className={hasActive ? "border-red-200 bg-red-50/50 dark:border-red-900 dark:bg-red-950/20" : "border-green-200 bg-green-50/30"}>
+    <Card className={hasActive ? "border-red-200 bg-red-50/50 dark:border-red-900 dark:bg-red-950/20" : hasMonitoring ? "border-amber-200 bg-amber-50/30" : "border-slate-200 bg-stone-50/30"}>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             {hasActive ? (
               <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
             ) : (
-              <span className="w-2 h-2 bg-green-500 rounded-full" />
+              <span className={`w-2 h-2 rounded-full ${hasMonitoring ? "bg-amber-500" : "bg-slate-400"}`} />
             )}
-            {hasActive ? "Live Incidents" : "Community Status"}
+            {hasActive || hasMonitoring ? "Live Incidents" : "Community Status"}
           </CardTitle>
           {showCloseButton && onHide && (
             <button
@@ -225,12 +235,16 @@ export default function LiveIncidentsSidebar({ onHide, showCloseButton = false }
         </div>
       </CardHeader>
       <CardContent className="pt-0">
+        {presentation === "unavailable" && (
+          <p role="status" className="mb-3 text-sm text-amber-800">
+            Current incident listings are unavailable. {hasIncidents ? "Previously listed reports are shown below." : "Check official local alerts for current conditions."}
+          </p>
+        )}
         {!hasIncidents ? (
           <div className="mb-3 space-y-1.5">
-            <div className="text-sm text-green-700 dark:text-green-400 font-medium">
-              ✓ No active incidents near Lake Geneva
-            </div>
-            {resolvedCount > 0 ? (
+            {presentation === "checking" && <p className="text-sm text-slate-600">Checking incident listings…</p>}
+            {presentation === "none" && <p className="text-sm text-slate-700 font-medium">No current incidents listed</p>}
+            {presentation === "none" && historyAvailable && !historyError && (resolvedCount > 0 ? (
               <>
                 <div className="text-[11px] text-muted-foreground">
                   Last 7 days: {resolvedCount} incident{resolvedCount === 1 ? "" : "s"}, all resolved
@@ -246,9 +260,10 @@ export default function LiveIncidentsSidebar({ onHide, showCloseButton = false }
               </>
             ) : (
               <div className="text-[11px] text-muted-foreground">
-                Quiet week — nothing reported in the last 7 days
+                No resolved reports listed in the past 7 days
               </div>
-            )}
+            ))}
+            <p className="text-[11px] text-muted-foreground">Listings may not include every local incident.</p>
             <Link
               to="/incidents"
               className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"

@@ -141,17 +141,17 @@ export default function Incidents() {
             </CardContent>
           </Card>
         ) : !incidents?.length ? (
-          <Card className="border-green-200 bg-green-50/50">
+          <Card className="border-slate-200 bg-stone-50/50">
             <CardContent className="py-12 text-center">
-              <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <span className="text-green-600 text-2xl">✓</span>
+              <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Shield className="h-6 w-6 text-slate-500" />
               </div>
-              <h3 className="text-lg font-semibold text-green-800 mb-2">All Clear in Lake Geneva</h3>
-              <p className="text-green-700 mb-4">
-                No active incidents to report. That's good news for the community.
+              <h3 className="text-lg font-semibold text-slate-800 mb-2">No current incidents listed</h3>
+              <p className="text-slate-600 mb-4">
+                No current reports are listed. Coverage may be incomplete.
               </p>
               <p className="text-sm text-slate-500">
-                This page updates automatically when incidents are reported.
+                Check official local alerts for current safety information.
               </p>
             </CardContent>
           </Card>

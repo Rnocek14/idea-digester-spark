@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { lakeGenevaLocality } from "../_shared/lakeGenevaLocality.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -46,7 +47,7 @@ function normalizeUrl(url: string | undefined | null): string | null {
   }
 }
 
-function resolveSourceId(source: string | undefined): string {
+function resolveSourceId(source: string | undefined): string | null {
   // Slug → UUID map. Extend as more webhook sources come online.
   const slugMap: Record<string, string> = {
     lakegenevanews: LAKE_GENEVA_NEWS_SOURCE_ID,
@@ -54,7 +55,7 @@ function resolveSourceId(source: string | undefined): string {
     "lake-geneva-regional-news": LAKE_GENEVA_NEWS_SOURCE_ID,
   };
   if (!source) return LAKE_GENEVA_NEWS_SOURCE_ID;
-  return slugMap[source.toLowerCase()] ?? LAKE_GENEVA_NEWS_SOURCE_ID;
+  return slugMap[source.toLowerCase()] ?? null;
 }
 
 // Keyword screen standing in for the AI safety pass that sync-rss items get.
@@ -172,9 +173,15 @@ Deno.serve(async (req) => {
 
   // Look up the (single) source row to pull trust score + geo defaults.
   const sourceId = resolveSourceId(items[0]?.source);
+  // Do not silently misattribute unconfigured source slugs or mixed-source batches.
+  if (!sourceId || items.some((item) => !item || resolveSourceId(item.source) !== sourceId || (item.source_id && item.source_id !== sourceId))) {
+    return new Response(JSON.stringify({ error: "Unknown or mixed source" }), {
+      status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
   const { data: sourceRow } = await supabase
     .from("sources")
-    .select("id, name, source_trust_score, default_geo_tier, metadata")
+    .select("id, name, source_trust_score, default_geo_tier, city_id, metadata")
     .eq("id", sourceId)
     .maybeSingle();
 
@@ -186,7 +193,14 @@ Deno.serve(async (req) => {
   }
 
   const trustScore = sourceRow.source_trust_score ?? 8;
-  const defaultGeoTier = sourceRow.default_geo_tier ?? 1;
+  const cityId = sourceRow.city_id || "default";
+  // This endpoint currently maps only the Lake Geneva publisher's webhook.
+  // Other editions need their own configured source and locality rules.
+  if (cityId !== "default") {
+    return new Response(JSON.stringify({ error: "Source is not configured for this edition" }), {
+      status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
 
   const results: Array<{ status: string; reason?: string; article_id?: string; url?: string | null }> = [];
   let inserted = 0;
@@ -207,6 +221,7 @@ Deno.serve(async (req) => {
       const { data: existing } = await supabase
         .from("content_queue")
         .select("id")
+        .eq("city_id", cityId)
         .eq("normalized_url", normalizedUrl)
         .maybeSingle();
       if (existing) {
@@ -221,13 +236,17 @@ Deno.serve(async (req) => {
       }
     }
 
-    const geoTier = item.geo_tier ?? defaultGeoTier;
+    const locality = lakeGenevaLocality(item.title, item.content || "");
+    // Respect an explicit regional designation, but never allow a caller or
+    // the publisher's default to upgrade unsupported locality.
+    const geoTier = item.geo_tier === 0 ? 0 : locality.tier;
     const screenText = `${item.title} ${item.summary || ""} ${(item.content || "").substring(0, 2000)}`;
     const matchedKeyword = matchSensitiveKeyword(screenText);
     const decision = decideIngestStatus(geoTier, matchedKeyword);
 
     const payload = {
       source_id: sourceId,
+      city_id: cityId,
       title: item.title.trim().slice(0, 500),
       content: item.content || item.summary || "",
       summary: item.summary || (item.content ? item.content.substring(0, 300) : null),
@@ -242,7 +261,7 @@ Deno.serve(async (req) => {
       author: item.author || null,
       image_url: item.image_url || null,
       geo_tier: geoTier,
-      geo_label: item.geo_label || "Lake Geneva",
+      geo_label: geoTier === 0 ? null : locality.label,
       safety_level: decision.safetyLevel,
       safety_tags: matchedKeyword ? ["keyword_screen", matchedKeyword] : ["keyword_screen"],
       safety_reason: decision.safetyReason,
@@ -255,6 +274,7 @@ Deno.serve(async (req) => {
         ingest_method: (item.metadata as Record<string, unknown> | undefined)?.ingest_method ?? "n8n_puppeteer",
         ingested_at: new Date().toISOString(),
         trust_score: trustScore,
+        locality_reason: locality.reason,
       },
     };
 

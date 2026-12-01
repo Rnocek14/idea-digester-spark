@@ -1,10 +1,13 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCityConfig } from "../_shared/cityConfig.ts";
+import { lakeGenevaLocality } from "../_shared/lakeGenevaLocality.ts";
+import { generateBriefBody } from "../_shared/briefBody.ts";
+import { validBriefSchedule, scheduleOptions } from "../_shared/briefScheduler.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-editorial-secret",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-editorial-secret, x-brief-schedule-secret",
 };
 
 const EDITORIAL_SECRET = Deno.env.get("EDITORIAL_GENERATION_SECRET");
@@ -42,27 +45,22 @@ serve(async (req) => {
   }
 
   try {
-    // Auth: any Bearer token is accepted (Supabase upstream gates with project JWT for
-    // verify_jwt=true functions). The function is idempotent, takes no user input, only
-    // writes one row keyed by today's date, and reads from already-public content_queue.
+    // verify_jwt=false: this privileged writer must authenticate itself.
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const authHeader = req.headers.get("Authorization") || "";
     const secretHeader = req.headers.get("X-Editorial-Secret");
     const okBySecret = !!EDITORIAL_SECRET && secretHeader === EDITORIAL_SECRET;
-    if (!authHeader.startsWith("Bearer ") && !okBySecret) {
+    const okByService = !!serviceKey && authHeader === `Bearer ${serviceKey}`;
+    const scheduled=await validBriefSchedule(req);
+    if (!okBySecret && !okByService && !scheduled) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    if (!LOVABLE_API_KEY && !FALLBACK_OPENAI_KEY) {
-      return new Response(JSON.stringify({ error: "Missing LOVABLE_API_KEY or OPENAI_API_KEY" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
 
-
-    const { force = false } = await req.json().catch(() => ({}));
+    const {force,authProbe}=scheduleOptions(await req.json().catch(()=>({})),scheduled);
+    if(authProbe)return new Response(JSON.stringify({ok:true,scope:"brief_generation_only"}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -88,23 +86,16 @@ serve(async (req) => {
     // would otherwise sneak it past a combined check.
     const isRegional = (s: any) => REGIONAL_KW.test(String(s?.title ?? ""));
 
-    // Idempotent unless forced — but ONLY a published brief counts as done.
-    //
-    // When the AI call fails this function persists a `draft` row carrying
-    // generation_error (so the failure is visible). The guard used to skip on
-    // ANY existing row, which made a transient provider failure permanent: the
-    // homepage brief block went empty on 2026-07-06 and stayed empty for six
-    // weeks, because every later run that day — and every retry after — saw
-    // the failed draft and reported "already_generated". Retrying a draft is
-    // free (same-day, same inputs) and lets the brief heal itself the moment
-    // the provider recovers.
-    const { data: existing } = await supabase
+    // Only a successfully generated AI edition is final for the day.
+    // A source-headline edition may be upgraded on a later authorized retry.
+    const { data: existing, error: existingError } = await supabase
       .from("daily_briefs")
-      .select("brief_date, created_at, status")
+      .select("brief_date, created_at, status, model")
       .eq("brief_date", brief_date)
       .eq("city_id", config.id)
       .maybeSingle();
-    if (existing && existing.status === "published" && !force) {
+    if (existingError) throw existingError;
+    if (existing && existing.status === "published" && existing.model !== "source_headlines" && !force) {
       return new Response(
         JSON.stringify({ skipped: true, reason: "already_generated", brief_date }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } },
@@ -112,7 +103,7 @@ serve(async (req) => {
     }
 
     // Today's top T1/T2 stories
-    const { data: todayStories = [] } = await supabase
+    const { data: todayStories = [], error: todayError } = await supabase
       .from("content_queue")
       .select("id, title, summary, content, category, geo_label, geo_tier, publish_date")
       .eq("city_id", config.id)
@@ -122,14 +113,15 @@ serve(async (req) => {
       .gte("geo_tier", 1)
       .lte("geo_tier", 2)
       .gte("publish_date", `${brief_date}T00:00:00`)
+      .lte("publish_date", new Date().toISOString())
       .order("priority_score", { ascending: false, nullsFirst: false })
       .order("publish_date", { ascending: false, nullsFirst: false })
-      .limit(5);
+      .limit(30);
 
     // Yesterday's top T1/T2 for "what happened"
-    const { data: yStories = [] } = await supabase
+    const { data: yStories = [], error: yesterdayError } = await supabase
       .from("content_queue")
-      .select("id, title, summary, category")
+      .select("id, title, summary, content, category")
       .eq("city_id", config.id)
       .in("status", ["published", "auto_published"])
       .in("safety_level", ["safe", "soft_sensitive"])
@@ -139,26 +131,29 @@ serve(async (req) => {
       .gte("publish_date", `${y_date}T00:00:00`)
       .lt("publish_date", `${brief_date}T00:00:00`)
       .order("priority_score", { ascending: false, nullsFirst: false })
-      .limit(3);
+      .limit(20);
 
     // Today's events
-    const { data: events = [] } = await supabase
+    const { data: events = [], error: eventsError } = await supabase
       .from("content_queue")
-      .select("id, title, event_date, geo_label")
+      .select("id, title, event_date, geo_label, content")
       .eq("city_id", config.id)
       .in("status", ["published", "auto_published"])
       .eq("category", "events")
+      .in("safety_level", ["safe", "soft_sensitive"])
+      .in("geo_tier", [1, 2])
       .eq("event_date", brief_date)
       .order("priority_score", { ascending: false, nullsFirst: false })
       .limit(4);
 
-    const todayList = ((todayStories ?? []) as any[])
-      .filter((s) => !isRegional(s))
-      .filter((s) => hasLocal(s));
-    const yList = ((yStories ?? []) as any[])
-      .filter((s) => !isRegional(s))
-      .filter((s) => hasLocal(s));
-    const evList = (events ?? []) as any[];
+    // Do not publish a fake quiet edition on database errors.
+    if (todayError || yesterdayError || eventsError) throw todayError || yesterdayError || eventsError;
+    const eligible = (s: any) => config.id === "default"
+      ? lakeGenevaLocality(String(s.title ?? ""), String(s.content ?? "")).tier > 0
+      : !isRegional(s) && hasLocal(s);
+    const todayList = ((todayStories ?? []) as any[]).filter(eligible);
+    const yList = ((yStories ?? []) as any[]).filter(eligible).slice(0, 3);
+    const evList = ((events ?? []) as any[]).filter(eligible);
 
     const is_quiet_day = todayList.length < 2;
     const briefTargets = todayList.slice(0, 3);
@@ -215,92 +210,17 @@ serve(async (req) => {
         : evList.map((e) => `- ${e.title}${e.geo_label ? " (" + e.geo_label + ")" : ""}`).join("\n"),
     ].join("\n");
 
-    // Try Lovable AI Gateway first (project credits), then fall back to OpenAI
-    // if the gateway key is missing. This avoids the OpenAI-only 429 quota issue.
-    let aiResp: Response;
-    let usedProvider = "lovable";
-    try {
-      aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        },
-        body: JSON.stringify({
-          model: MODEL,
-          messages: [
-            { role: "system", content: system },
-            { role: "user", content: sourceBlock },
-          ],
-          temperature: 0.7,
-        }),
-      });
-      if (!aiResp.ok && aiResp.status === 401) throw new Error("lovable_auth_failed");
-    } catch (gatewayErr) {
-      if (!FALLBACK_OPENAI_KEY) {
-        console.error("[generate-daily-brief] Lovable AI Gateway failed and no fallback key", gatewayErr);
-        throw gatewayErr;
-      }
-      console.log("[generate-daily-brief] Falling back to OpenAI after gateway error", gatewayErr);
-      usedProvider = "openai";
-      aiResp = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${FALLBACK_OPENAI_KEY}`,
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          messages: [
-            { role: "system", content: system },
-            { role: "user", content: sourceBlock },
-          ],
-          temperature: 0.7,
-        }),
-      });
+    const generated = await generateBriefBody({
+      system, sourceBlock, lovableKey: LOVABLE_API_KEY, openAIKey: FALLBACK_OPENAI_KEY,
+      lovableModel: MODEL, headlines: briefTargets.map(s => String(s.title)),
+    });
+    // A forced retry that loses provider access must not overwrite an existing
+    // successfully written edition with a less useful fallback.
+    if (generated.model === "source_headlines" && existing?.status === "published" && existing.model !== "source_headlines") {
+      return new Response(JSON.stringify({ skipped: true, reason: "preserved_existing_edition", brief_date }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
-
-    if (!aiResp.ok) {
-      const errText = await aiResp.text();
-      console.error(`[generate-daily-brief] ${usedProvider} failed`, aiResp.status, errText);
-      // Persist the failure so it's visible
-      await supabase.from("daily_briefs").upsert({
-        brief_date,
-        city_id: config.id,
-        body: "",
-        is_quiet_day,
-        mentioned_story_ids,
-        model: MODEL,
-        status: "draft",
-        generation_error: `${usedProvider} ${aiResp.status}: ${errText.slice(0, 500)}`,
-      });
-      return new Response(
-        JSON.stringify({ error: `${usedProvider}_failed`, status: aiResp.status, detail: errText.slice(0, 300) }),
-        { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
-
-    const aiJson = await aiResp.json();
-
-    const body = String(aiJson?.choices?.[0]?.message?.content ?? "").trim();
-
-    if (!body) {
-      console.error("[generate-daily-brief] empty body from model", aiJson);
-      await supabase.from("daily_briefs").upsert({
-        brief_date,
-        city_id: config.id,
-        body: "",
-        is_quiet_day,
-        mentioned_story_ids,
-        model: MODEL,
-        status: "draft",
-        generation_error: "empty_body",
-      });
-      return new Response(JSON.stringify({ error: "empty_body" }), {
-        status: 502,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    const body = generated.body;
 
     const { error: upsertErr } = await supabase.from("daily_briefs").upsert({
       brief_date,
@@ -308,11 +228,11 @@ serve(async (req) => {
       body,
       is_quiet_day,
       mentioned_story_ids,
-      model: MODEL,
-      prompt_version: "v1",
+      model: generated.model,
+      prompt_version: "v2",
       status: "published",
-      generation_error: null,
-    });
+      generation_error: generated.error,
+    },{onConflict:"city_id,brief_date"});
     if (upsertErr) throw upsertErr;
 
     return new Response(
@@ -321,6 +241,7 @@ serve(async (req) => {
         brief_date,
         is_quiet_day,
         mentioned_story_count: mentioned_story_ids.length,
+        mode: generated.model === "source_headlines" ? "source_headlines" : "ai",
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );

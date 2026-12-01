@@ -113,11 +113,12 @@ const Newsletter = () => {
         body: { newsletter_id: newsletterId }
       });
       if (error) throw error;
+      if (!data?.success) throw new Error(data?.error || data?.message || "Delivery not confirmed");
       return data;
     },
     onSuccess: async (data) => {
       await queryClient.invalidateQueries({ queryKey: ["recent-newsletters"] });
-      toast.success(`Newsletter sent! ${data.sent_count} emails delivered`, {
+      toast.success(`${data.sent_count} emails accepted by provider`, {
         description: data.message
       });
       await logActivity({
@@ -141,6 +142,8 @@ const Newsletter = () => {
   // Delete newsletter mutation
   const deleteNewsletterMutation = useMutation({
     mutationFn: async (newsletterId: string) => {
+      const row=recentNewsletters?.find(n=>n.id===newsletterId);
+      if(!row||row.status==="sent"||row.status==="error")throw new Error("Sent or attempted editions are retained for delivery review.");
       // First, clear last_newsletter_id from stories that reference this newsletter
       const { error: updateError } = await supabase
         .from('content_queue')
@@ -590,7 +593,7 @@ const Newsletter = () => {
                   onCheckedChange={(checked) => setForceRegenerate(checked as boolean)}
                 />
                 <span className="text-sm text-muted-foreground">
-                  Force regenerate (delete existing newsletter for today)
+                  Force request (existing editions are protected)
                 </span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
@@ -599,7 +602,7 @@ const Newsletter = () => {
                   onCheckedChange={(checked) => setSendNow(checked as boolean)}
                 />
                 <span className="text-sm font-medium text-primary">
-                  Send Now via email (Resend)
+                  Request delivery (date, consent and delivery gates apply)
                 </span>
               </label>
             </div>
@@ -676,10 +679,11 @@ const Newsletter = () => {
                               <Eye className="h-4 w-4" />
                             </Button>
                           )}
-                          {(newsletter.status === 'ready' || newsletter.status === 'sent') && (
+                          {newsletter.status === 'ready' && newsletter.newsletter_type === "weekend" && (
                             <Button
                               variant="ghost"
                               size="sm"
+                              aria-label="Send current weekend edition"
                               onClick={() => sendNewsletterMutation.mutate(newsletter.id)}
                               disabled={sendingNewsletterId === newsletter.id}
                               className="text-primary hover:text-primary hover:bg-primary/10"

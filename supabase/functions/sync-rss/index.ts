@@ -1,4 +1,6 @@
+import { sourceEventDate, explicitEventDate, nextRecurringEventDate } from "../_shared/eventDates.ts";
 import { aiFetch } from "../_shared/ai.ts";
+import { lakeGenevaLocality } from "../_shared/lakeGenevaLocality.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -289,46 +291,15 @@ function getNextDayOfWeek(dayOfWeek: number): Date {
   return nextDate;
 }
 
-// Parse event date from title/content patterns (recurring weekly events, specific dates)
+// Prefer dates from the organizer over recurrence language.
 function parseEventDate(title: string, content?: string): Date | null {
-  const text = `${title} ${content || ''}`.toLowerCase();
-  
-  // Check for day-of-week patterns (recurring events)
-  const dayPatterns: { pattern: RegExp; day: number }[] = [
-    { pattern: /\b(every\s+)?sunday/i, day: 0 },
-    { pattern: /\b(every\s+)?monday/i, day: 1 },
-    { pattern: /\b(every\s+)?tuesday/i, day: 2 },
-    { pattern: /\b(every\s+)?wednesday/i, day: 3 },
-    { pattern: /\b(every\s+)?thursday/i, day: 4 },
-    { pattern: /\b(every\s+)?friday/i, day: 5 },
-    { pattern: /\b(every\s+)?saturday/i, day: 6 },
-  ];
-  
-  for (const { pattern, day } of dayPatterns) {
-    if (pattern.test(text)) {
-      return getNextDayOfWeek(day);
-    }
-  }
-  
-  // Check for specific date patterns like "December 7, 2025" or "12/7/2025"
-  const specificDateMatch = text.match(/([a-z]+)\s+(\d{1,2}),?\s+(\d{4})/i);
-  if (specificDateMatch) {
-    const parsed = new Date(`${specificDateMatch[1]} ${specificDateMatch[2]}, ${specificDateMatch[3]}`);
-    if (!isNaN(parsed.getTime())) {
-      return parsed;
-    }
-  }
-  
-  // Check for MM/DD/YYYY or M/D/YYYY
-  const slashDateMatch = text.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-  if (slashDateMatch) {
-    const parsed = new Date(`${slashDateMatch[1]}/${slashDateMatch[2]}/${slashDateMatch[3]}`);
-    if (!isNaN(parsed.getTime())) {
-      return parsed;
-    }
-  }
-  
-  return null;
+  const stated = sourceEventDate(title, content || "") || explicitEventDate(content || "");
+  if (stated) return new Date(stated + "T00:00:00Z");
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+  const recurring = nextRecurringEventDate(title, content || "", today);
+  return recurring ? new Date(recurring + "T00:00:00Z") : null;
 }
 
 // Extract performer name from event title/content
@@ -1062,7 +1033,7 @@ function decideStatusForStory(
   
   // 5. EXPIRED EVENT — suppress
   if (category === "events" && eventDate) {
-    const today = new Date().toISOString().split('T')[0];
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
     if (eventDate < today) {
       console.log(`⏰ Past event suppressed: event_date=${eventDate}`);
       return { status: "expired", holdReason: "past_event", decisionPath: "expired_event" };
@@ -2045,7 +2016,9 @@ When in doubt between safe and soft_sensitive, choose safe. When in doubt betwee
           }
           
           // Detect locality tier for hyperlocal filtering BEFORE status decision
-          const locality = detectLocality(title, aiResult.summary);
+          const isLakeGenevaEdition = !source.city_id || source.city_id === "default";
+          const verifiedLocality = isLakeGenevaEdition ? lakeGenevaLocality(title, rawContent) : null;
+          const locality = verifiedLocality ?? detectLocality(title, rawContent);
           
           // Order matters: the non-local check runs FIRST. detectLocality reads
           // title + AI summary, and the summary nearly always name-drops Lake
@@ -2055,7 +2028,11 @@ When in doubt between safe and soft_sensitive, choose safe. When in doubt betwee
           let geoTier: number;
           let geoLabel: string | null;
 
-          if (isNonLocalStory(title, aiResult.summary)) {
+          if (verifiedLocality) {
+            // Source names and AI summaries cannot promote regional content.
+            geoTier = verifiedLocality.tier;
+            geoLabel = verifiedLocality.label;
+          } else if (isNonLocalStory(title, rawContent)) {
             // Non-local city in the headline - regional at best
             geoTier = 0;
             geoLabel = null;
@@ -2115,6 +2092,14 @@ When in doubt between safe and soft_sensitive, choose safe. When in doubt betwee
           let holdReason = statusResult.holdReason;
           let decisionPath = statusResult.decisionPath;
 
+          // A broad publishing rule cannot override the local-evidence gate.
+          // Keep these rows for editorial review, not in the public edition.
+          if (isLakeGenevaEdition && geoTier === 0 && ["published", "auto_published"].includes(status)) {
+            status = "pending";
+            holdReason = "locality_review";
+            decisionPath = "locality_review";
+          }
+
           // Apply the daily obituary cap after the normal gates.
           const isObituaryItem = /obituar/i.test(title);
           if (isObituaryItem && (status === "published" || status === "auto_published")) {
@@ -2139,7 +2124,7 @@ When in doubt between safe and soft_sensitive, choose safe. When in doubt betwee
             published_at: parsedDate,
           }, trustedForLocality);
 
-          if (isBreaking) {
+          if (isBreaking && geoTier >= 1) {
             console.log(`🔴 BREAKING: "${title.substring(0, 40)}..." (score: ${priorityScore})`);
           }
           console.log(`📋 Story "${title.substring(0, 40)}..." → category: ${aiCategory}, safety: ${safetyLevel}, status: ${status}${holdReason ? ` (${holdReason})` : ''}, path: ${decisionPath || 'none'}, priority: ${priorityScore}, geo: tier${geoTier}`);
@@ -2167,7 +2152,7 @@ When in doubt between safe and soft_sensitive, choose safe. When in doubt betwee
               safety_level: safetyLevel,
               safety_tags: aiResult.safety_tags || [],
               safety_reason: aiResult.safety_reason || "",
-              is_breaking: isBreaking,
+              is_breaking: isBreaking && geoTier >= 1 && ["published", "auto_published"].includes(status),
               priority_score: priorityScore,
               geo_tier: geoTier,
               geo_label: geoLabel,
@@ -2175,8 +2160,10 @@ When in doubt between safe and soft_sensitive, choose safe. When in doubt betwee
               decision_path: decisionPath || null,
               metadata: {
                 source_name: source.name,
+                locality_reason: verifiedLocality?.reason ?? "legacy_other_edition",
                 original_published_at: pubDate,
                 raw_event_date: pubDate,
+                original_event_date: sourceEventDate(title, rawContent),
                 event_date: eventDate,
                 location_tags: source.metadata?.location_tags || ["Lake Geneva"],
                 ai_model: "gpt-4o-mini",
@@ -2233,12 +2220,13 @@ When in doubt between safe and soft_sensitive, choose safe. When in doubt betwee
               }
             }
             
-            // Link breaking stories to incidents
-            if (isBreaking) {
+            // A held, regional or blocked story must never create a live incident.
+            if (isBreaking && geoTier >= 1 && ["published", "auto_published"].includes(status)) {
               // Get the inserted story ID
               const { data: insertedStory } = await supabase
                 .from("content_queue")
                 .select("id")
+                .eq("city_id", source.city_id || "default")
                 .eq("original_url", originalUrl)
                 .single();
               

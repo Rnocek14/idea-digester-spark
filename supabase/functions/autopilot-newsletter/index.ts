@@ -1,11 +1,14 @@
+import { validBriefSchedule, scheduleOptions } from "../_shared/briefScheduler.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.84.0";
 import { getCityConfig } from "../_shared/cityConfig.ts";
-import { Resend } from "https://esm.sh/resend@4.0.0";
+import { requireAdmin } from "../_shared/auth.ts";
+import { localEditionDate, requestNewsletterDelivery } from "../_shared/newsletterGate.ts";
+import { lakeGenevaLocality } from "../_shared/lakeGenevaLocality.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-brief-schedule-secret",
 };
 
 interface Story {
@@ -187,8 +190,11 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  const scheduled=await validBriefSchedule(req);
+  if(!scheduled){const authFail=await requireAdmin(req);if(authFail)return authFail;}
   try {
-    const { force = false, sendNow = false } = await req.json().catch(() => ({}));
+    const {force,sendNow,authProbe}=scheduleOptions(await req.json().catch(()=>({})),scheduled);
+    if(authProbe)return new Response(JSON.stringify({ok:true,scope:"newsletter_generation_only"}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
     console.log(`🚀 Autopilot Newsletter Engine starting... (force=${force}, sendNow=${sendNow})`);
 
     // Initialize Supabase client with service role
@@ -238,144 +244,29 @@ serve(async (req) => {
 
     // Get today's date
     const today = new Date();
-    const editionDate = today.toISOString().split("T")[0];
+    const editionDate = localEditionDate(today);
 
     console.log(`📅 Checking for existing newsletter for ${editionDate}...`);
 
     // Check if newsletter already exists for today
-    const { data: existingNewsletter } = await supabase
+    const { data: existingNewsletter, error: existingError } = await supabase
       .from("newsletters")
-      .select("id, status, subject, story_count, story_ids")
+      .select("id, status, subject, story_count, story_ids, newsletter_type")
       .eq("city_id", cityId)
+      .eq("newsletter_type","daily")
       .eq("edition_date", editionDate)
       .maybeSingle();
 
-    if (existingNewsletter && !force) {
-      console.log(`✅ Newsletter already exists for today (status: ${existingNewsletter.status})`);
-      
-      // BUG FIX: If newsletter exists with status='ready' AND sendNow=true, send it!
-      if (existingNewsletter.status === "ready" && sendNow) {
-        console.log("📧 sendNow=true and newsletter is ready, sending existing newsletter...");
-        
-        // Fetch full newsletter for sending
-        const { data: fullNewsletter, error: fetchFullError } = await supabase
-          .from("newsletters")
-          .select("*")
-          .eq("city_id", cityId)
-          .eq("id", existingNewsletter.id)
-          .single();
-        
-        if (fetchFullError || !fullNewsletter) {
-          throw new Error(`Failed to fetch newsletter for sending: ${fetchFullError?.message}`);
-        }
-        
-        const { sent, failed, errors, subscriberCount } = await sendNewsletterEmail(supabase, fullNewsletter, supabaseUrl);
-        
-        console.log(`📧 Send result: sent=${sent}, failed=${failed}, subscriberCount=${subscriberCount}, errors=${JSON.stringify(errors)}`);
-        
-        if (sent > 0) {
-          // Update status to sent
-          const { error: updateSentError } = await supabase
-            .from("newsletters")
-            .update({ status: "sent", sent_at: new Date().toISOString() })
-            .eq("id", existingNewsletter.id);
-          
-          if (updateSentError) {
-            console.error("Failed to update newsletter status:", updateSentError);
-          } else {
-            console.log(`✅ Newsletter status updated to 'sent' for ID: ${existingNewsletter.id}`);
-          }
-          
-          console.log(`✅ Newsletter sent to ${sent} subscribers (${failed} failed)`);
-          
-          return new Response(
-            JSON.stringify({
-              success: true,
-              newsletter_id: existingNewsletter.id,
-              status: "sent",
-              story_count: existingNewsletter.story_count,
-              subject: existingNewsletter.subject,
-              sent_count: sent,
-              failed_count: failed,
-              subscriber_count: subscriberCount,
-              message: `Newsletter sent to ${sent} subscribers`,
-              already_existed: true
-            }),
-            { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
-          );
-        } else {
-          // ALL sends failed - return detailed error info
-          console.log(`⚠️ No emails were sent. Errors: ${JSON.stringify(errors)}`);
-          
-          // Determine the actual error message
-          let errorMessage = "No emails were sent";
-          if (errors.length > 0) {
-            // Check for common Resend errors
-            if (errors.some(e => e.includes("domain is not verified"))) {
-              errorMessage = "Email domain not verified in Resend. Please verify citybrief.info at https://resend.com/domains";
-            } else if (errors.some(e => e.includes("RESEND_API_KEY"))) {
-              errorMessage = "RESEND_API_KEY not configured";
-            } else if (subscriberCount === 0) {
-              errorMessage = "No active subscribers found";
-            } else {
-              errorMessage = `Send failed: ${errors[0]}`;
-            }
-          }
-          
-          return new Response(
-            JSON.stringify({
-              success: false,
-              newsletter_id: existingNewsletter.id,
-              status: existingNewsletter.status,
-              message: errorMessage,
-              sent_count: 0,
-              failed_count: failed,
-              subscriber_count: subscriberCount,
-              errors: errors,
-              hint: "Check the errors array for details. Domain verification is the most common issue."
-            }),
-            { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
-          );
-        }
+    if (existingError) throw existingError;
+    if (existingNewsletter) {
+      if(sendNow&&existingNewsletter.status==="ready"&&!force){
+        const result=await requestNewsletterDelivery(supabaseUrl,supabaseServiceKey,existingNewsletter.id);
+        return new Response(JSON.stringify({...result,newsletter_id:existingNewsletter.id,already_existed:true}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
       }
-      
-      // Otherwise, just return existing newsletter info
-      return new Response(
-        JSON.stringify({ 
-          newsletter_id: existingNewsletter.id,
-          status: existingNewsletter.status,
-          subject: existingNewsletter.subject,
-          edition_date: editionDate,
-          already_exists: true,
-          existing_story_count: existingNewsletter.story_count,
-          hint: "Pass sendNow=true to send this ready newsletter"
-        }),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
-      );
-    }
-    
-    // If force=true and newsletter exists, delete it first
-    if (existingNewsletter && force) {
-      console.log(`🔄 Force regenerate: deleting existing newsletter ${existingNewsletter.id}`);
-      const { error: deleteError } = await supabase
-        .from("newsletters")
-        .delete()
-        .eq("id", existingNewsletter.id);
-      
-      if (deleteError) {
-        console.error("Failed to delete existing newsletter:", deleteError);
-        throw deleteError;
-      }
-      console.log("✅ Existing newsletter deleted, proceeding with fresh generation");
+      return new Response(JSON.stringify({newsletter_id:existingNewsletter.id,status:existingNewsletter.status,already_exists:true,subject:existingNewsletter.subject,edition_date:editionDate,existing_story_count:existingNewsletter.story_count}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
     }
 
-    // SAME-DAY REPEAT PROTECTION: Track stories already used in today's newsletter 
-    // This prevents duplicates when force=true is run multiple times in one day
-    let todayStampedIds: string[] = [];
-    if (existingNewsletter?.story_ids) {
-      todayStampedIds = existingNewsletter.story_ids;
-      console.log(`📋 Same-day protection: excluding ${todayStampedIds.length} stories from deleted newsletter`);
-    }
+    const todayStampedIds: string[] = [];
 
     // Include stories from the last 72 hours OR use created_at as fallback
     // Extended window ensures we always have content for newsletters
@@ -399,10 +290,9 @@ serve(async (req) => {
       .from("content_queue")
       .select("id, title, content, summary, category, content_newsletter, voice_generated_at, status, created_at, original_url, publish_date, event_date, geo_tier")
       .eq("city_id", cityId)
-      .in("status", ["approved", "auto_published", "published"])
+      .in("status", ["auto_published", "published"])
       .eq("safety_level", "safe")
       .in("geo_tier", [1, 2]) // HYPERLOCAL LOCKDOWN: Only Lake Geneva (1) and county (2)
-      .is("last_newsletter_id", null) // GUARDRAIL: Dedupe - never reuse stories
       .or(`publish_date.gte.${freshCutoff.toISOString()},and(publish_date.is.null,created_at.gte.${freshCutoff.toISOString()})`)
       .lte("created_at", today.toISOString()) // No future-dated stories
       .order("created_at", { ascending: false })
@@ -410,21 +300,11 @@ serve(async (req) => {
 
     if (fetchError) throw fetchError;
 
-    // Filter out past events AND non-local titles
     let candidates = (freshStories || []).filter(story => {
-      // If it has an event_date, it must be today or in the future
-      if (story.event_date && story.event_date < todayDate) {
-        return false;
-      }
-      // HYPERLOCAL: Exclude stories with non-local city names in title
-      const titleLower = (story.title || '').toLowerCase();
-      if (NON_LOCAL_TITLE_KEYWORDS.some(kw => titleLower.includes(kw))) {
-        console.log(`⚠️ Excluding non-local story: ${story.title.substring(0, 50)}...`);
-        return false;
-      }
-      return true;
+      if(story.event_date && story.event_date<todayDate)return false;
+      if(story.publish_date&&Date.parse(story.publish_date)>today.getTime())return false;
+      return cityId!=="default" || lakeGenevaLocality(story.title,story.content||"").tier>0;
     });
-
     console.log(`✅ Found ${candidates.length} fresh hyperlocal candidates (${freshStories?.length || 0} before filters)`);
 
     // ========== V2: LIVE SECTION DATA ==========
@@ -586,6 +466,7 @@ serve(async (req) => {
         .insert({
           edition_date: editionDate,
           city_id: cityId,
+          newsletter_type:"daily",
           status: "skipped",
           subject: `Lake Geneva Local - ${editionDate} (Skipped)`,
           preheader: "Not enough fresh content today",
@@ -826,7 +707,8 @@ serve(async (req) => {
       .insert({
         edition_date: editionDate,
         city_id: cityId,
-        status: "ready",
+        status: "draft",
+        newsletter_type:"daily",
         subject: newsletter.subject,
         preheader: newsletter.preheader,
         html_body: newsletter.htmlBody.replace(/\{\{NEWSLETTER_ID\}\}/g, "PLACEHOLDER"), // Temporary placeholder
@@ -868,31 +750,12 @@ serve(async (req) => {
     // Update newsletter with final HTML containing real newsletter ID
     const { error: updateHtmlError } = await supabase
       .from("newsletters")
-      .update({ html_body: finalHtmlBody })
+      .update({ html_body: finalHtmlBody,status:"ready" })
       .eq("id", savedNewsletter.id);
 
-    if (updateHtmlError) {
-      console.error("Failed to update newsletter HTML:", updateHtmlError);
-    }
+    if(updateHtmlError)throw updateHtmlError;
+    // Preparing a draft is not publishing or sending its stories.
 
-    // Update stories with newsletter reference (dedupe marker) + auto-mark as published
-    // REFINED: Only stamp briefingStories (what's actually rendered in LATEST) to preserve content pool
-    const briefingStoryIds = briefingStories.map(s => s.id);
-    console.log(`🔗 Stamping ${briefingStoryIds.length} briefing stories (of ${storyIds.length} candidates)...`);
-    
-    if (briefingStoryIds.length > 0) {
-      const { error: updateError } = await supabase
-        .from("content_queue")
-        .update({ 
-          last_newsletter_id: savedNewsletter.id,
-          status: "auto_published"
-        })
-        .in("id", briefingStoryIds);
-
-      if (updateError) throw updateError;
-    }
-    console.log(`🔒 Stamped ${briefingStoryIds.length} briefing_story_ids (candidates_considered=${storyIds.length}, remaining_unstamped=${storyIds.length - briefingStoryIds.length})`);
-    
     // Log newsletter generation to activity log
     const versionLabel = useV2 ? 'V2' : 'V1';
     const logMessage = useV2 
@@ -921,57 +784,9 @@ serve(async (req) => {
       }
     });
 
-    // Check if auto-send is enabled for this newsletter
-    const shouldSend = savedNewsletter.auto_send_enabled === true;
-
-    if (shouldSend) {
-      console.log("📧 Auto-send enabled, sending newsletter...");
-      const { sent, failed, errors, subscriberCount } = await sendNewsletterEmail(supabase, savedNewsletter, supabaseUrl);
-      
-      console.log(`📧 Send result: sent=${sent}, failed=${failed}, subscriberCount=${subscriberCount}`);
-      
-      if (sent > 0) {
-        await supabase
-          .from("newsletters")
-          .update({ status: "sent", sent_at: new Date().toISOString() })
-          .eq("id", savedNewsletter.id);
-        
-        console.log(`✅ Newsletter sent to ${sent} subscribers (${failed} failed)`);
-        
-        return new Response(
-          JSON.stringify({
-            success: true,
-            newsletter_id: savedNewsletter.id,
-            status: "sent",
-            story_count: selectedStories.length,
-            subject: newsletter.subject,
-            sent_count: sent,
-            failed_count: failed,
-            subscriber_count: subscriberCount,
-            message: `Newsletter sent to ${sent} subscribers`
-          }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
-        );
-      } else {
-        // Send failed - log errors but still return the newsletter info
-        console.log(`⚠️ Send failed. Errors: ${JSON.stringify(errors)}`);
-        return new Response(
-          JSON.stringify({
-            success: false,
-            newsletter_id: savedNewsletter.id,
-            status: "ready",
-            story_count: selectedStories.length,
-            subject: newsletter.subject,
-            message: errors.length > 0 ? errors[0] : "No emails were sent",
-            errors: errors,
-            subscriber_count: subscriberCount,
-            hint: "Check the errors array for details"
-          }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
-        );
-      }
-    } else {
-      console.log("📧 Auto-send disabled, newsletter saved as 'ready'");
+    if(sendNow){
+      const result=await requestNewsletterDelivery(supabaseUrl,supabaseServiceKey,savedNewsletter.id);
+      return new Response(JSON.stringify({...result,newsletter_id:savedNewsletter.id,story_count:selectedStories.length,subject:newsletter.subject}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
     }
 
     console.log(`✅ Newsletter generated successfully! ID: ${savedNewsletter.id}`);
@@ -981,7 +796,7 @@ serve(async (req) => {
       JSON.stringify({
         success: true,
         newsletter_id: savedNewsletter.id,
-        status: savedNewsletter.status,
+        status: "ready",
         story_count: selectedStories.length,
         subject: newsletter.subject,
         message: "Newsletter generated successfully (email sending disabled)"
@@ -1917,104 +1732,3 @@ function rewriteLinksForTracking(htmlBody: string, newsletterId: string, subscri
   });
 }
 
-// Send newsletter email via Resend
-async function sendNewsletterEmail(
-  supabase: any,
-  newsletter: any,
-  baseUrl: string
-): Promise<{ sent: number; failed: number; errors: string[]; subscriberCount: number }> {
-  const resendApiKey = Deno.env.get("RESEND_API_KEY");
-  const errors: string[] = [];
-  
-  if (!resendApiKey) {
-    console.log("⚠️ RESEND_API_KEY not configured, skipping send");
-    errors.push("RESEND_API_KEY not configured");
-    return { sent: 0, failed: 0, errors, subscriberCount: 0 };
-  }
-
-  const resend = new Resend(resendApiKey);
-
-  // Fetch active subscribers
-  const { data: subscribers, error } = await supabase
-    .from("subscribers")
-    .select("id, email, unsubscribe_token")
-    .eq("status", "active");
-    // Future: .eq("city_id", newsletter.city_id) for multi-city
-
-  if (error) {
-    console.log("⚠️ Failed to fetch subscribers:", error);
-    errors.push(`Failed to fetch subscribers: ${error.message}`);
-    return { sent: 0, failed: 0, errors, subscriberCount: 0 };
-  }
-  
-  if (!subscribers?.length) {
-    console.log("⚠️ No active subscribers found");
-    errors.push("No active subscribers found");
-    return { sent: 0, failed: 0, errors, subscriberCount: 0 };
-  }
-
-  console.log(`📧 Sending to ${subscribers.length} subscribers...`);
-
-  // Batch in chunks of 100 for Resend limits
-  const BATCH_SIZE = 100;
-  let totalSent = 0;
-  let totalFailed = 0;
-
-  for (let i = 0; i < subscribers.length; i += BATCH_SIZE) {
-    const batch = subscribers.slice(i, i + BATCH_SIZE);
-    
-    for (const subscriber of batch) {
-      try {
-        const unsubscribeUrl = `${baseUrl}/functions/v1/unsubscribe?token=${subscriber.unsubscribe_token}`;
-        
-        // Replace unsubscribe placeholder
-        let htmlBody = newsletter.html_body.replace(
-          /\[UNSUBSCRIBE_URL\]/g,
-          unsubscribeUrl
-        );
-        const textBody = newsletter.text_body.replace(
-          /\[UNSUBSCRIBE_URL\]/g,
-          unsubscribeUrl
-        );
-
-        // Add tracking pixel and rewrite links
-        htmlBody = rewriteLinksForTracking(htmlBody, newsletter.id, subscriber.id, baseUrl);
-        htmlBody = addTrackingPixel(htmlBody, newsletter.id, subscriber.id, baseUrl);
-
-        const { error: sendError } = await resend.emails.send({
-          from: "Lake Geneva Brief <newsletter@citybrief.info>",
-          to: subscriber.email,
-          subject: newsletter.subject,
-          html: htmlBody,
-          text: textBody,
-        });
-
-        if (sendError) {
-          const errorMsg = `Failed to send to ${subscriber.email}: ${sendError.message || JSON.stringify(sendError)}`;
-          console.error(errorMsg);
-          // Capture unique errors (avoid duplicating same error for each subscriber)
-          if (!errors.some(e => e.includes(sendError.message || ''))) {
-            errors.push(sendError.message || JSON.stringify(sendError));
-          }
-          totalFailed++;
-        } else {
-          console.log(`✅ Sent to ${subscriber.email}`);
-          totalSent++;
-        }
-        
-        // Small delay to avoid rate limiting
-        await new Promise(resolve => setTimeout(resolve, 100));
-      } catch (error: any) {
-        const errorMsg = `Exception sending to ${subscriber.email}: ${error.message}`;
-        console.error(errorMsg);
-        if (!errors.some(e => e.includes(error.message || ''))) {
-          errors.push(error.message || String(error));
-        }
-        totalFailed++;
-      }
-    }
-  }
-
-  console.log(`📧 Send complete: ${totalSent} sent, ${totalFailed} failed`);
-  return { sent: totalSent, failed: totalFailed, errors, subscriberCount: subscribers.length };
-}

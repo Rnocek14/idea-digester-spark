@@ -1,3 +1,6 @@
+import { useCityConfig } from "@/hooks/useCityConfig";
+import { briefDate } from "@/lib/briefEditorial";
+import KnowTheLake from "@/components/KnowTheLake";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@/lib/router-compat";
 import { supabase } from "@/integrations/supabase/client";
@@ -18,85 +21,35 @@ type Voice = {
   category: string;
   community_authors: { display_name: string } | null;
 };
-type Stats = { submissions: number; published: number; businesses: number };
-
-/** Day-of-year in America/Chicago, used as a stable daily rotation index. */
-function dayOfYearCT(): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Chicago",
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-  }).formatToParts(new Date());
-  const y = Number(parts.find((p) => p.type === "year")?.value);
-  const m = Number(parts.find((p) => p.type === "month")?.value);
-  const d = Number(parts.find((p) => p.type === "day")?.value);
-  const start = Date.UTC(y, 0, 0);
-  const now = Date.UTC(y, m - 1, d);
-  return Math.floor((now - start) / 86_400_000);
-}
-
 export default function CommunityDeskBlock() {
-  const { data } = useQuery({
-    queryKey: ["community-desk-block"],
+  const { id: cityId } = useCityConfig();
+  const date = briefDate(cityId);
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ["community-desk-block", cityId, date],
     queryFn: async () => {
-      const [loves, voices, totalSubs, publishedSubs, publishedPosts, businesses] =
-        await Promise.all([
-          supabase
-            .from("community_submissions")
-            .select("id, body, subject_name, submitter_name, category")
-            .eq("kind", "local_love")
-            .in("status", ["approved", "published"])
-            .order("created_at", { ascending: false })
-            .limit(50),
-          supabase
-            .from("community_posts")
-            .select("id, slug, title, excerpt, category, community_authors!author_id(display_name)")
-            .eq("status", "published")
-            .neq("category", "throwback")
-            .order("published_at", { ascending: false })
-            .limit(30),
-          supabase
-            .from("community_submissions")
-            .select("id", { count: "exact", head: true }),
-          supabase
-            .from("community_submissions")
-            .select("id", { count: "exact", head: true })
-            .in("status", ["approved", "published"]),
-          supabase
-            .from("community_posts")
-            .select("id", { count: "exact", head: true })
-            .eq("status", "published"),
-          supabase
-            .from("community_submissions")
-            .select("id", { count: "exact", head: true })
-            .eq("kind", "local_love")
-            .in("status", ["approved", "published"])
-            .not("subject_name", "is", null),
-        ]);
-      const stats: Stats = {
-        submissions: (totalSubs.count || 0),
-        published: (publishedSubs.count || 0) + (publishedPosts.count || 0),
-        businesses: businesses.count || 0,
-      };
-      const loveList = (loves.data as Love[] | null) || [];
-      const voiceList = (voices.data as unknown as Voice[] | null) || [];
-      const doy = dayOfYearCT();
-      const love = loveList.length ? loveList[doy % loveList.length] : null;
-      // Offset voice rotation so love + voice don't always cycle in lockstep
-      const voice = voiceList.length ? voiceList[(doy + 1) % voiceList.length] : null;
+      const [loves, voices] = await Promise.all([
+        supabase.from("community_submissions")
+          .select("id, body, subject_name, submitter_name, category")
+          .eq("city_id",cityId).eq("kind","local_love")
+          .in("status",["approved","published"]).order("created_at",{ascending:false}).order("id").limit(50),
+        supabase.from("community_posts")
+          .select("id, slug, title, excerpt, category, community_authors!author_id(display_name)")
+          .eq("city_id",cityId).eq("status","published").neq("category","throwback")
+          .order("published_at",{ascending:false}).order("id").limit(30),
+      ]);
+      if(loves.error || voices.error) throw loves.error || voices.error;
+      const loveList=(loves.data || []) as Love[];
+      const voiceList=(voices.data || []) as unknown as Voice[];
+      const index=Math.floor(Date.parse(date+"T00:00:00Z")/86400000);
       return {
-        love,
-        voice,
-        stats,
+        love: loveList.length ? loveList[index % loveList.length] : null,
+        voice: voiceList.length ? voiceList[(index+1) % voiceList.length] : null,
       };
     },
+    staleTime: 5*60*1000, retry:1,
   });
-
-  const love = data?.love;
-  const voice = data?.voice;
-  const stats = data?.stats;
-
+  const love=data?.love,voice=data?.voice;
+  const placeholder=isPending?"Checking the Community Desk…":isError?"This section is temporarily unavailable.":"Be the first to share a note.";
   return (
     <section className="mb-8 rounded-md border border-slate-200 bg-white overflow-hidden">
       <header className="flex items-center justify-between px-4 py-2.5 bg-slate-50 border-b border-slate-200">
@@ -107,10 +60,11 @@ export default function CommunityDeskBlock() {
           to="/submit"
           className="text-[11px] font-mono uppercase tracking-wider text-slate-600 hover:text-slate-900"
         >
-          Submit something →
+          Share something →
         </Link>
       </header>
 
+      {isError && <div role="status" className="flex items-center justify-between gap-2 px-4 py-2 text-xs text-slate-600"><span>We couldn't load community stories.</span><button type="button" onClick={()=>void refetch()} className="min-h-9 underline">Try again</button></div>}
       <div className="grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
         {/* Local Love */}
         <Link
@@ -136,7 +90,7 @@ export default function CommunityDeskBlock() {
             </>
           ) : (
             <p className="text-sm text-slate-500 mt-2">
-              Be the first to thank a neighbor.
+              {isPending || isError ? placeholder : "Thank a neighbor, celebrate a local place, or share a moment."}
             </p>
           )}
         </Link>
@@ -165,34 +119,17 @@ export default function CommunityDeskBlock() {
             </>
           ) : (
             <p className="text-sm text-slate-500 mt-2">
-              First essays coming soon.{" "}
-              <span className="underline">Pitch us</span>.
+              {isPending || isError ? placeholder : "Have a story or a memory worth sharing? Pitch us."}
             </p>
           )}
         </Link>
       </div>
 
-      {/* Stats strip */}
-      <div className="px-4 py-2.5 bg-stone-50 border-t border-slate-200 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-4 text-[11px] font-mono uppercase tracking-wider text-slate-600">
-          <span>
-            <strong className="text-slate-900">{stats?.submissions ?? "—"}</strong>{" "}
-            contributions
-          </span>
-          <span>
-            <strong className="text-slate-900">{stats?.published ?? "—"}</strong>{" "}
-            published
-          </span>
-          <span className="hidden sm:inline">
-            <strong className="text-slate-900">{stats?.businesses ?? "—"}</strong>{" "}
-            locals featured
-          </span>
-        </div>
-        <Link
-          to="/submit"
-          className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-slate-900 hover:underline"
-        >
-          <PenSquare className="h-3 w-3" /> Add yours
+      <KnowTheLake cityId={cityId} />
+      <div className="px-4 py-3 bg-stone-50 border-t border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+        <div><p className="text-sm font-medium text-slate-900">This is your town, too.</p><p className="text-xs text-slate-600">Reader notes are reviewed before publication.</p></div>
+        <Link to="/submit?kind=local_love" className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900 hover:bg-slate-50">
+          <PenSquare className="h-3.5 w-3.5" /> Send some love
         </Link>
       </div>
     </section>

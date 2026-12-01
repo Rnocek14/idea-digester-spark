@@ -1,7 +1,9 @@
+import { dedupeEvents } from "@/lib/eventDedupe";
+import { useCityConfig } from "@/hooks/useCityConfig";
+import { addCalendarDays, briefDate, isPublishableLocalEvent, planBucket, weekendBounds } from "@/lib/briefEditorial";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@/lib/router-compat";
 import { supabase } from "@/integrations/supabase/client";
-import { getCityId, maybeCity, runCityScoped } from "@/lib/cityId";
 import {
   categoryEmoji,
   extractVenue,
@@ -17,31 +19,30 @@ import {
  * pairs with EditorialLaterRail ("Worth a look") shown directly below.
  */
 export default function RightRailTemporal({ fallback = null }: { fallback?: React.ReactNode | undefined }) {
-  const { data: events = [], isLoading } = useQuery({
-    queryKey: ["right-rail-temporal"],
+  const { id: cityId } = useCityConfig();
+  const todayStr = briefDate(cityId);
+  const { data: events = [], isLoading, isError, refetch } = useQuery({
+    queryKey: ["right-rail-temporal", cityId, todayStr],
     queryFn: async () => {
-      const today = new Date();
-      const todayStr = localDateStr(today);
-      const horizon = new Date(today);
-      horizon.setDate(today.getDate() + 14);
-      const horizonStr = localDateStr(horizon);
+      const horizonStr = addCalendarDays(todayStr, 14);
 
-      const { data, error } = await runCityScoped((scoped) =>
-        maybeCity(supabase
+      const { data, error } = await supabase
         .from("content_queue")
         .select(
-          "id, title, summary, category, event_date, event_time, performer, original_url, image_url, geo_tier, geo_label, metadata",
-        ), scoped)
-        .in("status", ["approved", "auto_published", "published"])
+          "id, title, summary, category, event_date, event_time, performer, original_url, image_url, geo_tier, geo_label, metadata, content, source:sources(name)",
+        )
+        .eq("city_id", cityId)
+        .gte("geo_tier", 1)
+        .lte("geo_tier", 2)
+        .in("status", ["auto_published", "published"])
         .in("safety_level", ["safe", "soft_sensitive"])
         .gte("event_date", todayStr)
         .lte("event_date", horizonStr)
         .order("event_date", { ascending: true })
         .order("event_time", { ascending: true, nullsFirst: false })
-        .limit(40)
-      );
+        .limit(100);
       if (error) throw error;
-      return (data || []) as EventRow[];
+      return dedupeEvents(((data || []) as EventRow[]).filter((event) => isPublishableLocalEvent(event, cityId)));
     },
     staleTime: 5 * 60 * 1000,
   });
@@ -51,75 +52,61 @@ export default function RightRailTemporal({ fallback = null }: { fallback?: Reac
    * whenever an event source goes quiet). Rather than rendering nothing, fall
    * back to the next events on the calendar however far out they sit.
    */
-  const { data: upcoming = [] } = useQuery({
-    queryKey: ["right-rail-upcoming-fallback"],
-    enabled: !isLoading && events.length === 0,
+  const { data: upcoming = [], isLoading: fallbackLoading, isError: fallbackError, refetch: refetchFallback } = useQuery({
+    queryKey: ["right-rail-upcoming-fallback", cityId, todayStr],
+    enabled: !isLoading && !isError && events.length === 0,
     queryFn: async () => {
-      const todayStr = localDateStr(new Date());
-      const { data, error } = await runCityScoped((scoped) =>
-        maybeCity(supabase
+      const { data, error } = await supabase
         .from("content_queue")
         .select(
-          "id, title, summary, category, event_date, event_time, performer, original_url, image_url, geo_tier, geo_label, metadata",
-        ), scoped)
-        .in("status", ["approved", "auto_published", "published"])
+          "id, title, summary, category, event_date, event_time, performer, original_url, image_url, geo_tier, geo_label, metadata, content, source:sources(name)",
+        )
+        .eq("city_id", cityId)
+        .gte("geo_tier", 1)
+        .lte("geo_tier", 2)
+        .in("status", ["auto_published", "published"])
         .in("safety_level", ["safe", "soft_sensitive"])
         .gte("event_date", todayStr)
         .order("event_date", { ascending: true })
         .order("event_time", { ascending: true, nullsFirst: false })
-        .limit(6)
-      );
+        .limit(30);
       if (error) throw error;
-      return (data || []) as EventRow[];
+      return dedupeEvents(((data || []) as EventRow[]).filter((event) => isPublishableLocalEvent(event, cityId)));
     },
     staleTime: 5 * 60 * 1000,
   });
 
-  if (isLoading) return null;
-
-  const today = new Date();
-  const todayStr = localDateStr(today);
-  const day = today.getDay();
-  const daysUntilFriday = day === 0 ? -2 : (5 - day + 7) % 7;
-  const friday = new Date(today);
-  friday.setDate(today.getDate() + daysUntilFriday);
-  const fridayStr = localDateStr(friday);
-  const sunday = new Date(friday);
-  sunday.setDate(friday.getDate() + 2);
-  const sundayStr = localDateStr(sunday);
-  const nextWeekStart = new Date(sunday);
-  nextWeekStart.setDate(sunday.getDate() + 1);
-  const nextWeekStartStr = localDateStr(nextWeekStart);
-  const horizonWeek = new Date(today);
-  horizonWeek.setDate(today.getDate() + 7);
-  const horizonWeekStr = localDateStr(horizonWeek);
-
-  const tonight: EventRow[] = [];
-  const weekend: EventRow[] = [];
-  const nextWeek: EventRow[] = [];
-  for (const e of events) {
-    if (!e.event_date) continue;
-    if (e.event_date === todayStr) tonight.push(e);
-    else if (e.event_date >= fridayStr && e.event_date <= sundayStr) weekend.push(e);
-    // Catch-all: a midweek date before this Friday belongs somewhere, otherwise
-    // it silently vanishes and the whole rail can look empty with events loaded.
-    else nextWeek.push(e);
+  if (isLoading || (events.length === 0 && fallbackLoading)) {
+    return <p className="text-xs text-slate-500">Checking upcoming plans…</p>;
   }
-  void nextWeekStartStr;
+  if (isError || (events.length === 0 && fallbackError)) {
+    return (
+      <div role="status" className="space-y-1 text-xs text-slate-600">
+        <p>Upcoming plans are temporarily unavailable.</p>
+        <button type="button" onClick={() => void (isError ? refetch() : refetchFallback())} className="min-h-9 underline">Try again</button>
+      </div>
+    );
+  }
 
+  const { friday, sunday } = weekendBounds(todayStr);
+  const horizonWeekStr = addCalendarDays(todayStr, 7);
+  const displayDate = (date: string) => new Date(date + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   const sections: { key: string; label: string; hint: string; items: EventRow[] }[] = [
-    { key: "tonight", label: "Tonight", hint: "Happening today", items: tonight.slice(0, 4) },
-    {
-      key: "weekend",
-      label: "This Weekend",
-      hint:
-        friday.toLocaleDateString([], { month: "short", day: "numeric" }) +
-        " – " +
-        sunday.toLocaleDateString([], { month: "short", day: "numeric" }),
-      items: weekend.slice(0, 4),
-    },
-    { key: "next_week", label: "Next Week", hint: "Plan ahead", items: nextWeek.slice(0, 4) },
-  ].filter((s) => s.items.length > 0);
+    { key: "today", label: "Today", hint: "Around town", items: [] },
+    { key: "this_week", label: "This Week", hint: "Before the weekend", items: [] },
+    { key: "weekend", label: "This Weekend", hint: displayDate(friday) + " – " + displayDate(sunday), items: [] },
+    { key: "next_week", label: "Next Week", hint: "Plan ahead", items: [] },
+    { key: "later", label: "Coming Up", hint: "Further ahead", items: [] },
+  ];
+  for (const event of events) {
+    if (!event.event_date) continue;
+    const key = planBucket(event.event_date, todayStr);
+    const section = sections.find((candidate) => candidate.key === key);
+    if (section && section.items.length < 4) section.items.push(event);
+  }
+  for (let i = sections.length - 1; i >= 0; i--) {
+    if (!sections[i]!.items.length) sections.splice(i, 1);
+  }
 
   if (sections.length === 0 && upcoming.length > 0) {
     sections.push({
@@ -130,7 +117,13 @@ export default function RightRailTemporal({ fallback = null }: { fallback?: Reac
     });
   }
 
-  if (sections.length === 0) return <>{fallback}</>;
+  if (sections.length === 0) return fallback ? <>{fallback}</> : (
+    <div className="space-y-2 text-xs text-slate-600">
+      <p>No upcoming plans are listed yet.</p>
+      <Link to="/submit" className="block text-blue-600 hover:underline">Tell us about an event →</Link>
+      <Link to="/events" className="block text-blue-600 hover:underline">Browse the calendar →</Link>
+    </div>
+  );
 
   return (
     <div className="space-y-5">
@@ -148,11 +141,11 @@ export default function RightRailTemporal({ fallback = null }: { fallback?: Reac
               const venue = extractVenue(e);
               const title = getShortTitle(e);
               let dayLabel = "";
-              if (e.event_date && s.key !== "tonight") {
+              if (e.event_date && s.key !== "today") {
                 const [y, m, d] = e.event_date.split("-").map(Number);
                 // A weekday name only reads as "soon". Anything further out than
                 // a week gets a calendar date instead.
-                const far = s.key === "coming_up" || e.event_date > horizonWeekStr;
+                const far = s.key === "coming_up" || s.key === "later" || e.event_date > horizonWeekStr;
                 dayLabel = new Date(y!, (m || 1) - 1, d || 1).toLocaleDateString(
                   [],
                   far ? { month: "short", day: "numeric" } : { weekday: "short" },

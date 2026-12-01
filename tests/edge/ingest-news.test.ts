@@ -142,6 +142,46 @@ test("non-hyperlocal source stays pending even when clean", async () => {
   assert.equal(row.hold_reason, "untrusted_tier");
 });
 
+test("a broad publisher cannot turn unrelated headlines into local news", async () => {
+  const res = await handler(authedRequest({
+    ...CLEAN_ARTICLE, title: "City of Kenosha details winter readiness plans",
+    content: "Kenosha officials announced new plans. More stories from Lake Geneva Regional News.",
+    summary: "This may interest Lake Geneva readers.", geo_tier: 1, geo_label: "Lake Geneva",
+  }));
+  assert.equal(res.status, 200);
+  const row = callsFor(sharedCalls, "content_queue", "insert")[0].payload as Record<string, unknown>;
+  assert.equal(row.geo_tier, 0);
+  assert.equal(row.geo_label, null);
+  assert.equal(row.status, "pending");
+  assert.equal(row.city_id, "default");
+});
+
+test("an AI-style summary and claimed tier cannot replace original evidence", async () => {
+  await handler(authedRequest({
+    ...CLEAN_ARTICLE, title: "Statewide winter forecast", content: "Temperatures are expected to fall.",
+    summary: "Lake Geneva residents may want to know about this.", geo_tier: 1,
+  }));
+  const row = callsFor(sharedCalls, "content_queue", "insert")[0].payload as Record<string, unknown>;
+  assert.equal(row.geo_tier, 0);
+  assert.equal(row.status, "pending");
+});
+
+test("county reporting is stamped as county rather than city", async () => {
+  await handler(authedRequest({
+    ...CLEAN_ARTICLE, title: "Delavan library adds a reading program", content: "The library starts a new program.", summary: "",
+  }));
+  const row = callsFor(sharedCalls, "content_queue", "insert")[0].payload as Record<string, unknown>;
+  assert.equal(row.geo_tier, 2);
+  assert.equal(row.geo_label, "Walworth County");
+  assert.equal(row.status, "auto_published");
+});
+
+test("unknown explicit source is rejected instead of misattributed", async () => {
+  const res = await handler(authedRequest({ ...CLEAN_ARTICLE, source: "unknown-feed" }));
+  assert.equal(res.status, 400);
+  assert.equal(callsFor(sharedCalls, "content_queue", "insert").length, 0);
+});
+
 test("duplicate URL is skipped without insert", async () => {
   currentResolver = (q) => {
     if (q.table === "sources" && q.op === "select") return { data: SOURCE_ROW };

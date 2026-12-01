@@ -1,3 +1,4 @@
+import { useCityConfig } from "@/hooks/useCityConfig";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@/lib/router-compat";
 import { PublicHeader } from "@/components/PublicHeader";
@@ -17,12 +18,14 @@ type Post = {
 };
 
 export default function CommunityVoices() {
-  const { data = [], isLoading } = useQuery({
-    queryKey: ["community-voices"],
+  const { id: cityId } = useCityConfig();
+  const { data = [], isLoading, isError, refetch } = useQuery({
+    queryKey: ["community-voices", cityId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("community_posts")
         .select("id, slug, title, excerpt, category, published_at, community_authors!author_id(display_name, slug)")
+        .eq("city_id",cityId)
         .eq("status", "published")
         .neq("category", "throwback")
         .order("published_at", { ascending: false })
@@ -53,6 +56,11 @@ export default function CommunityVoices() {
 
         {isLoading ? (
           <p className="text-slate-500 text-sm">Loading…</p>
+        ) : isError ? (
+          <div role="status" className="rounded-md border border-slate-200 bg-white p-6">
+            <p className="text-slate-700">We couldn't load these stories right now.</p>
+            <button type="button" className="mt-2 min-h-10 text-sm underline" onClick={()=>void refetch()}>Try again</button>
+          </div>
         ) : data.length === 0 ? (
           <div className="rounded-md border border-slate-200 bg-white p-8 text-center">
             <h2 className="font-display text-xl text-slate-900">Want to write for the Brief?</h2>
@@ -61,7 +69,7 @@ export default function CommunityVoices() {
               a business owner's take, a memory worth keeping, a quiet opinion on the lake.
               Pitch us a paragraph and we'll be in touch.
             </p>
-            <Link to="/submit" className="inline-block mt-5">
+            <Link to="/submit?kind=tip" className="inline-block mt-5">
               <Button>Pitch us</Button>
             </Link>
             <p className="text-[11px] text-slate-500 mt-4">

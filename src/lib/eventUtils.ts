@@ -15,6 +15,8 @@ export type EventRow = {
   geo_tier?: number | null | undefined;
   geo_label?: string | null | undefined;
   metadata?: Json | null | undefined;
+  content?: string | null | undefined;
+  source?: { name?: string | null } | null | undefined;
 };
 
 export const getMetaField = (

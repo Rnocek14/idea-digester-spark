@@ -18,14 +18,11 @@ name: Deploy Supabase (migrations + edge functions)
 # The token drives both halves: SQL through the Management API, and function
 # deploys through the CLI. No database password is stored anywhere.
 
+# Legacy full replay is intentionally manual only. The last recorded run
+# failed with 401 and the current Brief release uses scoped SQL and deploys.
+# Restore/verify the management token and review historical SQL before use.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "supabase/**"
-      - "docs/apply-pending-migrations.sql"
-      - ".github/workflows/deploy-supabase.yml"
 
 # One deploy at a time; a queued push waits for the running one rather than
 # racing it through the Management API and the functions CLI.
@@ -143,6 +140,17 @@ jobs:
           echo "secrets api: $code"
           if [ "$code" -ge 400 ]; then head -c 500 /tmp/sec.json; exit 1; fi
 
+      - name: Prepare scoped Brief schema
+        run: |
+          set -e
+          jq -Rs '{query: .}' docs/brief-release-prepare.sql > /tmp/brief-release-query.json
+          code=$(curl -sS -o /tmp/brief-release-response.json -w "%{http_code}" \
+            -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            -H "Content-Type: application/json" --data @/tmp/brief-release-query.json)
+          echo "Brief schema -> $code"
+          [ "$code" -ge 200 ] && [ "$code" -lt 300 ]
+
       # ---------------------------------------------------------------
       # 2. Edge functions: deploy EVERYTHING under supabase/functions/.
       #    The CLI reads supabase/config.toml, so each function keeps its
@@ -197,3 +205,7 @@ jobs:
             exit 1
           fi
           echo "All probes passed — production now matches the repo."
+
+      - name: Scheduler handoff
+        run: |
+          echo "::notice::Do not activate scheduler commands until authorized and unauthorized no-write probes pass. Follow docs/brief-release-runbook.md."
