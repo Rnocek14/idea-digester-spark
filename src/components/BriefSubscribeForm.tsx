@@ -1,0 +1,42 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Link } from "@/lib/router-compat";
+import { useCityConfig } from "@/hooks/useCityConfig";
+import { subscribeBrief, normalizedEmail } from "@/lib/subscribeBrief";
+
+export default function BriefSubscribeForm({ placement, inverse=false, onAccepted }: {
+  placement:string; inverse?:boolean; onAccepted?:()=>void;
+}) {
+  const {id:cityId}=useCityConfig();
+  const [email,setEmail]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [accepted,setAccepted]=useState(false);
+  const [error,setError]=useState("");
+  if(cityId!=="default")return null;
+  if(accepted)return (
+    <div role="status" className={`space-y-1 text-sm ${inverse?"text-white":"text-slate-800"}`}>
+      <p className="font-semibold">Thanks for your request.</p>
+      <p>If the address is eligible, you'll receive future editions. Previously unsubscribed? Contact the Brief to opt back in.</p>
+    </div>
+  );
+  const handle=async(e:React.FormEvent)=>{
+    e.preventDefault(); if(busy)return;
+    if(!normalizedEmail(email)){setError("Enter a valid email address.");return;}
+    setBusy(true);setError("");
+    try {await subscribeBrief(email,placement,cityId);setAccepted(true);setEmail("");onAccepted?.();}
+    catch(err){setError(err instanceof Error?err.message:"Please try again.");}
+    finally{setBusy(false);}
+  };
+  return (
+    <form onSubmit={handle} className="w-full space-y-2">
+      <div className="flex gap-2">
+        <Input type="email" name="email" aria-label="Your email address" autoComplete="email" inputMode="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"
+          className="min-w-0 flex-1 min-h-11 bg-white text-slate-900" disabled={busy}/>
+        <Button type="submit" disabled={busy} className={`min-h-11 shrink-0 px-4 ${inverse?"bg-white text-blue-800 hover:bg-blue-50":""}`}>{busy?"Joining…":"Subscribe free"}</Button>
+      </div>
+      <p className={`text-xs leading-relaxed ${inverse?"text-blue-50":"text-slate-600"}`}>Weekly local news and weekend plans. Unsubscribe anytime. <Link to="/privacy" className="underline underline-offset-2">Privacy</Link></p>
+      {error&&<p role="alert" className={`text-sm ${inverse?"text-white":"text-red-700"}`}>{error}</p>}
+    </form>
+  );
+}

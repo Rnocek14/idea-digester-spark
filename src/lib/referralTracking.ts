@@ -1,50 +1,18 @@
-// Capture referral source from URL parameter
-export const getReferralSource = (): string => {
-  if (typeof window === 'undefined') return 'direct';
-  
-  const params = new URLSearchParams(window.location.search);
-  const ref = params.get('ref');
-  
-  if (ref) {
-    // Store in sessionStorage so it persists across page navigation
-    sessionStorage.setItem('lgb_ref', ref);
-    return ref;
-  }
-  
-  // Check sessionStorage for previously captured ref
-  const storedRef = sessionStorage.getItem('lgb_ref');
-  if (storedRef) return storedRef;
-  
-  return 'direct';
+// Limit attribution to opaque campaign codes. Never retain arbitrary URL text.
+export function validReferral(value:string|null):string|null {
+  return value&&/^[A-Za-z0-9_-]{1,64}$/.test(value)?value:null;
+}
+export const getReferralCode=():string|null=>{
+  if(typeof window==="undefined")return null;
+  const ref=validReferral(new URLSearchParams(window.location.search).get("ref"));
+  try{
+    if(ref){window.sessionStorage.setItem("lgb_ref",ref);return ref;}
+    return validReferral(window.sessionStorage.getItem("lgb_ref"));
+  }catch{return ref;}
 };
-
-// Get the referral code if one exists (for tracking who referred)
-export const getReferralCode = (): string | null => {
-  if (typeof window === 'undefined') return null;
-  
-  const params = new URLSearchParams(window.location.search);
-  const ref = params.get('ref');
-  
-  if (ref) {
-    sessionStorage.setItem('lgb_ref', ref);
-    return ref;
-  }
-  
-  return sessionStorage.getItem('lgb_ref');
-};
-
-// Get source for signup, with fallback context
-export const getSubscribeSource = (context?: string): string => {
-  const ref = getReferralSource();
-  
-  // If we have a ref param, use it
-  if (ref !== 'direct') {
-    return `ref_${ref}`;
-  }
-  
-  // Otherwise use the context (e.g., 'welcome_modal', 'footer', 'incident_page')
-  return context || 'direct';
-};
+export const getReferralSource=():string=>getReferralCode()||"direct";
+// Keep placement distinct from the referral code (stored in its own column).
+export const getSubscribeSource=(context?:string):string=>context||"direct";
 
 // Reward tiers based on referral count
 export const REFERRAL_TIERS = [

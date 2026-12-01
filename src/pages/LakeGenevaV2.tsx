@@ -1,7 +1,7 @@
 import { SHORE_PATH_MAP_MILES } from "@/lib/shorePathPlanning";
 import { useState, useEffect, useRef } from "react";
 import { getSiteOrigin } from "@/lib/cityId";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useSearchParams, Link } from "@/lib/router-compat";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,8 @@ import { InlineSubscribeCTA } from "@/components/InlineSubscribeCTA";
 import { StickySubscribeBanner } from "@/components/StickySubscribeBanner";
 import { PresentedBySection } from "@/components/PresentedBySection";
 import { SuggestionBoxCard } from "@/components/SuggestionBox";
-import { getSubscribeSource, getReferralSource } from "@/lib/referralTracking";
+import { getReferralSource } from "@/lib/referralTracking";
+import BriefSubscribeForm from "@/components/BriefSubscribeForm";
 import { useCityConfig } from "@/hooks/useCityConfig";
 import { NavLink } from "@/components/NavLink";
 import { Home, Star, Phone, ChevronDown, ChevronUp } from "lucide-react";
@@ -215,8 +216,6 @@ const GEO_TIER_LABELS = {
 
 const LakeGenevaV2 = () => {
   const { id: cityId } = useCityConfig();
-  const [email, setEmail] = useState("");
-  const [isSubscribing, setIsSubscribing] = useState(false);
   const isMobile = useIsMobile();
   
   // View mode state for merged V1 features
@@ -306,39 +305,6 @@ const LakeGenevaV2 = () => {
     staleTime: 3600000,
   });
 
-  // Subscribe mutation
-  const subscribeMutation = useMutation({
-    mutationFn: async (subscriberEmail: string) => {
-      const source = getSubscribeSource("v2-footer");
-      const { error } = await supabase
-        .from("subscribers")
-        .insert({ email: subscriberEmail, status: "active", source });
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      toast.success("Successfully subscribed!");
-      setEmail("");
-      setIsSubscribing(false);
-    },
-    onError: (error: any) => {
-      if (error.message?.includes("duplicate")) {
-        toast.error("Already subscribed");
-      } else {
-        toast.error("Subscription failed");
-      }
-      setIsSubscribing(false);
-    },
-  });
-
-  const handleSubscribe = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email || !email.includes("@")) {
-      toast.error("Invalid email address");
-      return;
-    }
-    setIsSubscribing(true);
-    subscribeMutation.mutate(email);
-  };
 
   // Track new updates for "Recent" badge
   useEffect(() => {
@@ -1226,18 +1192,7 @@ const LakeGenevaV2 = () => {
                 <p className="text-sm text-muted-foreground mb-5">
                   Local stories and weekend plans, delivered free to your inbox.
                 </p>
-                <form onSubmit={handleSubscribe} className="flex gap-3">
-                  <Input
-                    type="email"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="flex-1"
-                  />
-                  <Button type="submit" disabled={isSubscribing}>
-                    {isSubscribing ? "..." : "Subscribe"}
-                  </Button>
-                </form>
+                <BriefSubscribeForm placement="v2-footer" />
               </div>
             </section>
           </main>
