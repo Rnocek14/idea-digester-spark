@@ -1,6 +1,6 @@
 import { dedupeEvents } from "@/lib/eventDedupe";
 import { useCityConfig } from "@/hooks/useCityConfig";
-import { addCalendarDays, briefDate, isPublishableLocalEvent } from "@/lib/briefEditorial";
+import { addCalendarDays, briefDate, isPublishableLocalEvent, weekendBounds } from "@/lib/briefEditorial";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@/lib/router-compat";
@@ -26,6 +26,7 @@ type GeoFilter = "all" | "lake_geneva" | "walworth";
 
 export default function Events() {
   const [category, setCategory] = useState<string>("all");
+  const [when,setWhen]=useState<"all"|"today"|"weekend"|"week">("all");
   const [geo, setGeo] = useState<GeoFilter>("all");
 
   const { id: cityId } = useCityConfig();
@@ -58,6 +59,10 @@ export default function Events() {
     const seen = new Set<string>();
     return events.filter((e) => {
       if (!e.event_date) return false;
+      const {friday,sunday}=weekendBounds(todayStr);
+      if(when==="today"&&e.event_date!==todayStr)return false;
+      if(when==="weekend"&&(e.event_date<friday||e.event_date>sunday))return false;
+      if(when==="week"&&e.event_date>addCalendarDays(todayStr,7))return false;
       if (seen.has(e.id)) return false;
       seen.add(e.id);
       if (category !== "all" && (e.category || "").toLowerCase() !== category) return false;
@@ -65,7 +70,7 @@ export default function Events() {
       if (geo === "walworth" && e.geo_tier !== 2) return false;
       return true;
     });
-  }, [events, category, geo]);
+  }, [events, category, geo, when, todayStr]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, EventRow[]>();
@@ -103,6 +108,15 @@ export default function Events() {
           </p>
         </header>
 
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-y border-slate-200 py-3">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="When">
+            {([{value:"all",label:"All dates"},{value:"today",label:"Today"},{value:"weekend",label:"This weekend"},{value:"week",label:"Next 7 days"}] as const).map(option=>(
+              <button key={option.value} type="button" aria-pressed={when===option.value} onClick={()=>setWhen(option.value)}
+                className={`min-h-10 rounded-md border px-3 text-sm ${when===option.value?"border-slate-900 bg-slate-900 text-white":"border-slate-200 bg-white text-slate-700 hover:border-slate-500"}`}>{option.label}</button>
+            ))}
+          </div>
+          <Link to="/submit?kind=event" className="text-sm font-medium text-blue-700 hover:underline">Add your event →</Link>
+        </div>
         {/* Filters */}
         <div className="mb-6 space-y-3">
           <div className="flex flex-wrap gap-1.5">
@@ -155,8 +169,9 @@ export default function Events() {
           <div className="py-16 text-center">
             <p className="text-slate-900 font-medium">No events match those filters.</p>
             <p className="text-slate-500 text-sm mt-1">
-              Try a different category or location.
+              Try a different date, category or location.
             </p>
+            <button type="button" className="mt-3 min-h-10 rounded-md border border-slate-300 px-4 text-sm" onClick={()=>{setWhen("all");setCategory("all");setGeo("all");}}>Clear filters</button>
           </div>
         ) : (
           <div className="space-y-8">

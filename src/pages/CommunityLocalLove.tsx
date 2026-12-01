@@ -1,3 +1,4 @@
+import { useCityConfig } from "@/hooks/useCityConfig";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@/lib/router-compat";
 import { PublicHeader } from "@/components/PublicHeader";
@@ -26,13 +27,15 @@ const FILTERS = [
 
 export default function CommunityLocalLove() {
   const [filter, setFilter] = useState<string>("all");
+  const { id: cityId } = useCityConfig();
 
-  const { data = [], isLoading } = useQuery({
-    queryKey: ["local-love", filter],
+  const { data = [], isLoading, isError, refetch } = useQuery({
+    queryKey: ["local-love", cityId, filter],
     queryFn: async () => {
       let q = supabase
         .from("community_submissions")
         .select("id, category, body, subject_name, submitter_name, submitter_town, created_at")
+        .eq("city_id",cityId)
         .eq("kind", "local_love")
         .in("status", ["approved", "published"])
         .order("created_at", { ascending: false })
@@ -64,7 +67,7 @@ export default function CommunityLocalLove() {
               batch is signed <em>The Brief Editors</em>; the rest will be yours.
             </p>
           </div>
-          <Link to="/submit">
+          <Link to="/submit?kind=local_love">
             <Button className="bg-rose-600 hover:bg-rose-700">Add yours</Button>
           </Link>
         </header>
@@ -87,11 +90,16 @@ export default function CommunityLocalLove() {
 
         {isLoading ? (
           <p className="text-slate-500 text-sm">Loading…</p>
+        ) : isError ? (
+          <div role="status" className="rounded-md border border-slate-200 bg-white p-6">
+            <p className="text-slate-700">We couldn't load these stories right now.</p>
+            <button type="button" className="mt-2 min-h-10 text-sm underline" onClick={()=>void refetch()}>Try again</button>
+          </div>
         ) : data.length === 0 ? (
           <div className="rounded-md border border-slate-200 bg-white p-8 text-center">
             <p className="text-slate-700">Nothing here yet.</p>
             <p className="text-slate-500 text-sm mt-1">Be the first to thank a neighbor.</p>
-            <Link to="/submit" className="inline-block mt-4">
+            <Link to="/submit?kind=local_love" className="inline-block mt-4">
               <Button className="bg-rose-600 hover:bg-rose-700">Send some love</Button>
             </Link>
           </div>
