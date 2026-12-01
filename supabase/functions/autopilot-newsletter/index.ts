@@ -1,3 +1,4 @@
+import { validBriefSchedule, scheduleOptions } from "../_shared/briefScheduler.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.84.0";
 import { getCityConfig } from "../_shared/cityConfig.ts";
@@ -7,7 +8,7 @@ import { lakeGenevaLocality } from "../_shared/lakeGenevaLocality.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-brief-schedule-secret",
 };
 
 interface Story {
@@ -189,10 +190,11 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
-  const authFail=await requireAdmin(req);
-  if(authFail)return authFail;
+  const scheduled=await validBriefSchedule(req);
+  if(!scheduled){const authFail=await requireAdmin(req);if(authFail)return authFail;}
   try {
-    const { force = false, sendNow = false } = await req.json().catch(() => ({}));
+    const {force,sendNow,authProbe}=scheduleOptions(await req.json().catch(()=>({})),scheduled);
+    if(authProbe)return new Response(JSON.stringify({ok:true,scope:"newsletter_generation_only"}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
     console.log(`🚀 Autopilot Newsletter Engine starting... (force=${force}, sendNow=${sendNow})`);
 
     // Initialize Supabase client with service role
@@ -251,16 +253,12 @@ serve(async (req) => {
       .from("newsletters")
       .select("id, status, subject, story_count, story_ids, newsletter_type")
       .eq("city_id", cityId)
+      .eq("newsletter_type","daily")
       .eq("edition_date", editionDate)
       .maybeSingle();
 
     if (existingError) throw existingError;
     if (existingNewsletter) {
-      // The current database has a global date constraint. Protect a weekend
-      // edition and any attempted delivery, even when force=true is requested.
-      if(existingNewsletter.newsletter_type==="weekend"){
-        return new Response(JSON.stringify({success:false,status:"blocked",reason:"weekend_edition_occupies_date"}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
-      }
       if(sendNow&&existingNewsletter.status==="ready"&&!force){
         const result=await requestNewsletterDelivery(supabaseUrl,supabaseServiceKey,existingNewsletter.id);
         return new Response(JSON.stringify({...result,newsletter_id:existingNewsletter.id,already_existed:true}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
@@ -268,11 +266,6 @@ serve(async (req) => {
       return new Response(JSON.stringify({newsletter_id:existingNewsletter.id,status:existingNewsletter.status,already_exists:true,subject:existingNewsletter.subject,edition_date:editionDate,existing_story_count:existingNewsletter.story_count}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
     }
 
-    // Reserve Friday for the existing weekly product until the edition-key
-    // migration permits both newsletter types on the same local date.
-    if (new Date(editionDate+"T12:00:00Z").getUTCDay()===5) {
-      return new Response(JSON.stringify({success:true,status:"skipped",reason:"friday_reserved_for_weekend_edition"}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
-    }
     const todayStampedIds: string[] = [];
 
     // Include stories from the last 72 hours OR use created_at as fallback
@@ -473,6 +466,7 @@ serve(async (req) => {
         .insert({
           edition_date: editionDate,
           city_id: cityId,
+          newsletter_type:"daily",
           status: "skipped",
           subject: `Lake Geneva Local - ${editionDate} (Skipped)`,
           preheader: "Not enough fresh content today",

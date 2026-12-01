@@ -1,3 +1,4 @@
+import { validBriefSchedule, scheduleOptions } from "../_shared/briefScheduler.ts";
 import { requireAdmin } from "../_shared/auth.ts";
 import { localEditionDate, requestNewsletterDelivery } from "../_shared/newsletterGate.ts";
 import { lakeGenevaLocality } from "../_shared/lakeGenevaLocality.ts";
@@ -7,7 +8,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-brief-schedule-secret",
 };
 
 interface Story {
@@ -35,10 +36,11 @@ serve(async (req: Request) => {
     return new Response(null, { headers: corsHeaders });
   }
 
-  const authFail=await requireAdmin(req);
-  if(authFail)return authFail;
+  const scheduled=await validBriefSchedule(req);
+  if(!scheduled){const authFail=await requireAdmin(req);if(authFail)return authFail;}
   try {
-    const { sendNow = false, force = false } = await req.json().catch(() => ({}));
+    const {force,sendNow,authProbe}=scheduleOptions(await req.json().catch(()=>({})),scheduled);
+    if(authProbe)return new Response(JSON.stringify({ok:true,scope:"newsletter_generation_only"}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -77,12 +79,12 @@ serve(async (req: Request) => {
       .from("newsletters")
       .select("id, status, sent_at, newsletter_type")
       .eq("city_id","default")
+      .eq("newsletter_type","weekend")
       .eq("edition_date",fridayStr)
       .maybeSingle();
 
     if(existingError)throw existingError;
     if(existingNewsletter){
-      if(existingNewsletter.newsletter_type!=="weekend")return new Response(JSON.stringify({status:"blocked",reason:"daily_edition_occupies_date"}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
       if(sendNow&&!force&&existingNewsletter.status==="ready"&&!existingNewsletter.sent_at){
         const result=await requestNewsletterDelivery(supabaseUrl,supabaseKey,existingNewsletter.id);
         return new Response(JSON.stringify({...result,newsletter_id:existingNewsletter.id}),{headers:{...corsHeaders,"Content-Type":"application/json"}});

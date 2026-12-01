@@ -3,10 +3,11 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCityConfig } from "../_shared/cityConfig.ts";
 import { lakeGenevaLocality } from "../_shared/lakeGenevaLocality.ts";
 import { generateBriefBody } from "../_shared/briefBody.ts";
+import { validBriefSchedule, scheduleOptions } from "../_shared/briefScheduler.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-editorial-secret",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-editorial-secret, x-brief-schedule-secret",
 };
 
 const EDITORIAL_SECRET = Deno.env.get("EDITORIAL_GENERATION_SECRET");
@@ -50,14 +51,16 @@ serve(async (req) => {
     const secretHeader = req.headers.get("X-Editorial-Secret");
     const okBySecret = !!EDITORIAL_SECRET && secretHeader === EDITORIAL_SECRET;
     const okByService = !!serviceKey && authHeader === `Bearer ${serviceKey}`;
-    if (!okBySecret && !okByService) {
+    const scheduled=await validBriefSchedule(req);
+    if (!okBySecret && !okByService && !scheduled) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const { force = false } = await req.json().catch(() => ({}));
+    const {force,authProbe}=scheduleOptions(await req.json().catch(()=>({})),scheduled);
+    if(authProbe)return new Response(JSON.stringify({ok:true,scope:"brief_generation_only"}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -229,7 +232,7 @@ serve(async (req) => {
       prompt_version: "v2",
       status: "published",
       generation_error: generated.error,
-    });
+    },{onConflict:"city_id,brief_date"});
     if (upsertErr) throw upsertErr;
 
     return new Response(
