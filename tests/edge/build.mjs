@@ -37,6 +37,7 @@ const TARGETS = [
   "autopilot-weekend-newsletter",
   "path-register",
   "brief-growth-control",
+  "brief-facebook-worker",
 ];
 
 const stub = (name) => resolve(here, "stubs", name);
