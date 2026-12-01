@@ -5,12 +5,14 @@ on:
     paths:
       - "docs/brief-growth-engine-*.sql"
       - "docs/brief-facebook-*.sql"
+      - "docs/brief-optin-*.sql"
       - "tests/sql/**"
       - ".github/workflows/growth-planner.yml"
   pull_request:
     paths:
       - "docs/brief-growth-engine-*.sql"
       - "docs/brief-facebook-*.sql"
+      - "docs/brief-optin-*.sql"
       - "tests/sql/**"
       - ".github/workflows/growth-planner.yml"
 jobs:
@@ -53,3 +55,9 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f docs/brief-facebook-delivery-prepare.sql
       - name: Verify social delivery gates and durable receipts
         run: psql -X -v ON_ERROR_STOP=1 -f tests/sql/brief-facebook-delivery.sql
+      - name: Prepare consent fixture and protected signup schema
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/sql/brief-optin-fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/brief-optin-prepare.sql
+      - name: Verify subscriber consent, abuse caps and acquisition receipts
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/sql/brief-optin.sql
