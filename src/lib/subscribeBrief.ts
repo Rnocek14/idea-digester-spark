@@ -1,3 +1,4 @@
+import { captureCampaign, attributedSource } from "@/lib/briefCampaigns";
 import { supabase } from "@/integrations/supabase/client";
 import { getSubscribeSource, getReferralCode } from "@/lib/referralTracking";
 
@@ -21,7 +22,7 @@ export async function subscribeBrief(raw:string, context:string, cityId:string):
   // audience uses NULL. Fail closed on other editions until the schema is migrated.
   if(cityId!=="default")throw Error("Email subscriptions for this edition are not open yet.");
   const {error}=await supabase.from("subscribers").insert({
-    email,source:getSubscribeSource(context),status:"active",referred_by_code:getReferralCode(),
+    email,source:attributedSource(getSubscribeSource(context),captureCampaign()),status:"active",referred_by_code:getReferralCode(),
   });
   if(error && error.code!=="23505")throw Error("We couldn't save your request. Please try again.");
   acceptedSignup();

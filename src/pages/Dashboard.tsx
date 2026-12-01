@@ -1,3 +1,4 @@
+import BriefGrowthDesk from "@/components/BriefGrowthDesk";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { FileText, Radio, Megaphone, Clock } from "lucide-react";
@@ -81,7 +82,7 @@ const Dashboard = () => {
   const isLoading = pendingLoading || sourcesLoading || sponsorsLoading || publishedLoading;
 
   if (isLoading) {
-    return (
+    return (<div className="space-y-6"><BriefGrowthDesk/>
       <div className="flex flex-col items-center justify-center py-12 space-y-4">
         <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" />
         <p className="text-muted-foreground">Loading dashboard...</p>
@@ -97,14 +98,15 @@ const Dashboard = () => {
         >
           Taking too long? Click to retry
         </Button>
-      </div>
+      </div></div>
     );
   }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Dashboard Overview</h1>
+      <BriefGrowthDesk/>
+      <div className="border-t pt-5">
+        <h2 className="text-xl font-bold">Publication operations</h2>
         <p className="text-muted-foreground mt-2">
           Welcome to the Autonomous Local Media Network control center
         </p>
