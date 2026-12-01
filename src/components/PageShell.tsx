@@ -103,6 +103,7 @@ const PageShell: React.FC<PageShellProps> = ({
 
           {/* Mobile nav – horizontally scrollable so all items remain reachable */}
           <nav className="flex items-center gap-2 overflow-x-auto text-xs font-medium text-slate-600 sm:hidden">
+            {city.id==="default"&&<Link to="/#subscribe" className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 px-2 py-2 font-semibold text-slate-800">Get the Brief</Link>}
             {navItems.map((item) => (
               <NavLink
                 key={item.to}

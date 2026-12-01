@@ -88,7 +88,7 @@ const Advertise = () => {
     >
       <PageMeta
         title="Advertise with Lake Geneva Brief — Sponsor Local News"
-        description="Reach engaged Lake Geneva locals and visitors. Sponsor daily local news, events, dining, and nightlife coverage trusted by the community."
+        description="Discuss a founding local partnership with Lake Geneva Brief. Clearly labeled directory and future newsletter sponsorship opportunities."
         path="/advertise"
         keywords={[
           ...LG_CORE_KEYWORDS,
@@ -199,8 +199,7 @@ const Advertise = () => {
             Get a custom proposal
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            Tell us a bit about your business and goals. We'll respond within
-            one business day.
+            Tell us a bit about your business and goals. We review inquiries in our local partnership queue.
           </p>
         </div>
 
