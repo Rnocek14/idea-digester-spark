@@ -2249,12 +2249,13 @@ When in doubt between safe and soft_sensitive, choose safe. When in doubt betwee
               }
             }
             
-            // Link breaking stories to incidents
-            if (isBreaking) {
+            // A held, regional or blocked story must never create a live incident.
+            if (isBreaking && geoTier >= 1 && ["published", "auto_published"].includes(status)) {
               // Get the inserted story ID
               const { data: insertedStory } = await supabase
                 .from("content_queue")
                 .select("id")
+                .eq("city_id", source.city_id || "default")
                 .eq("original_url", originalUrl)
                 .single();
               

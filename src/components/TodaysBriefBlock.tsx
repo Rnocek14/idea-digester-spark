@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useCityConfig } from "@/hooks/useCityConfig";
+import { briefDate, isLakeGenevaEditorialItem } from "@/lib/briefEditorial";
 import { Link } from "@/lib/router-compat";
 import { supabase } from "@/integrations/supabase/client";
 import { Star } from "lucide-react";
-import { getCityId, maybeCity, runCityScoped } from "@/lib/cityId";
 
 const GINA_ID = "db06b0ce-2fe3-4a01-a870-7f2aef1913a6";
 
@@ -60,6 +61,8 @@ type BriefStory = {
   title: string;
   category: string | null;
   original_url: string | null;
+  publish_date?: string | null;
+  created_at?: string | null;
 };
 
 const categoryLead = (category: string | null): string => {
@@ -78,71 +81,49 @@ const categoryLead = (category: string | null): string => {
 // obituary roundups or out-of-area headlines. Kept title-only, matching the
 // ingestion-side locality rule.
 const OBIT_RE = /\bobituar|\bdeath notice|\bin memoriam\b|\bfuneral\b/i;
-const NONLOCAL_RE =
-  /\b(kenosha|racine|union grove|milwaukee|madison|janesville|beloit|burlington|whitewater|waukesha|chicago)\b/i;
-
-function isBriefWorthy(s: BriefStory): boolean {
+function isBriefWorthy(s: BriefStory, cityId: string): boolean {
   const t = s.title || "";
-  return !OBIT_RE.test(t) && !NONLOCAL_RE.test(t);
+  return !!t.trim() && !OBIT_RE.test(t) && s.category !== "events" &&
+    (cityId !== "default" || isLakeGenevaEditorialItem(t));
 }
 
-function todayCT(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Chicago",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
-
-/**
- * "Today's Brief" — an AI-written morning brief in prose, signed by Gina
- * (the Brief's editor). Generated once each morning by `generate-daily-brief`
- * and stored in `daily_briefs`. Falls back to a title-assembly summary on
- * mornings where the brief hasn't been generated yet.
- */
-export default function TodaysBriefBlock({ stories }: { stories: BriefStory[] }) {
-  const [briefBody, setBriefBody] = useState<string | null>(null);
-  const [briefLoaded, setBriefLoaded] = useState(false);
-  const [gina, setGina] = useState<GinaInfo | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const { data } = await runCityScoped<{ body: string | null }>((scoped) =>
-        maybeCity(supabase
-        .from("daily_briefs")
-        .select("body"), scoped)
-        .eq("brief_date", todayCT())
-        .eq("status", "published")
-        .maybeSingle()
-      );
-      if (cancelled) return;
-      const body = (data?.body || "").trim();
-      setBriefBody(body || null);
-      setBriefLoaded(true);
-    })();
-    (async () => {
-      const { data } = await supabase
-        .from("business_profiles")
-        .select("name, logo_url, zillow_rating, zillow_review_count")
-        .eq("id", GINA_ID)
-        .maybeSingle();
-      if (!cancelled && data) setGina(data as GinaInfo);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const today = new Date().toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
+/** A saved daily edition is useful even when the news feed is unavailable. */
+export default function TodaysBriefBlock({ stories, storiesLoading = false, storiesFailed = false }: {
+  stories: BriefStory[]; storiesLoading?: boolean; storiesFailed?: boolean;
+}) {
+  const { id: cityId, site_name: siteName } = useCityConfig();
+  const date = briefDate(cityId);
+  const brief = useQuery({
+    queryKey: ["today-editorial-brief", cityId, date],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("daily_briefs")
+        .select("body, model").eq("city_id", cityId)
+        .eq("brief_date", date).eq("status", "published").maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
   });
-
+  const { data: gina = null } = useQuery({
+    queryKey: ["brief-presenting-sponsor", cityId],
+    enabled: cityId === "default",
+    queryFn: async () => {
+      const { data, error } = await supabase.from("business_profiles")
+        .select("name, logo_url, zillow_rating, zillow_review_count")
+        .eq("id", GINA_ID).maybeSingle();
+      if (error) throw error;
+      return data as GinaInfo | null;
+    },
+    staleTime: 30 * 60 * 1000,
+  });
+  const today = new Date(date + "T12:00:00Z").toLocaleDateString("en-US", {
+    weekday: "long", month: "long", day: "numeric", timeZone: "UTC",
+  });
+  const briefBody = brief.data?.body?.trim() || "";
+  const automated = brief.data?.model === "source_headlines";
   // Render the AI brief if we have it
-  if (briefLoaded && briefBody) {
+  if (briefBody && !brief.isError) {
     return (
       <aside
         aria-label="Today's Brief"
@@ -172,19 +153,24 @@ export default function TodaysBriefBlock({ stories }: { stories: BriefStory[] })
             G
           </span>
           <span className="text-[11px] font-mono uppercase tracking-wider text-slate-500">
-            — Gina, your Lake Geneva neighbor · Lake Geneva Brief
+            {automated ? "Source-headline edition · The Brief desk" : `Editorial digest · ${siteName}`}
           </span>
         </div>
 
-        <GinaSponsorLine gina={gina} />
+        {cityId === "default" && <GinaSponsorLine gina={gina} />}
       </aside>
     );
   }
 
   // Fallback: title-assembly brief (used until 5am or on generation failure)
-  const eligible = stories.filter(isBriefWorthy);
-  const items = eligible.slice(0, 3);
-  if (items.length < 2) return null;
+  const items = storiesFailed ? [] : stories.filter(s => isBriefWorthy(s, cityId)).slice(0, 3);
+  const loading = brief.isPending || storiesLoading;
+  const unavailable = brief.isError || storiesFailed;
+  const intro = items.length
+    ? "A quick look at recent local headlines."
+    : loading ? "Checking the latest edition and local headlines…"
+    : unavailable ? "The latest edition or news feed is temporarily unavailable."
+    : "No new headlines in the brief yet. There is still plenty to explore.";
 
   return (
     <aside
@@ -204,9 +190,16 @@ export default function TodaysBriefBlock({ stories }: { stories: BriefStory[] })
       </div>
 
       <p className="text-[13px] text-slate-600 mb-3 italic">
-        Three things worth your attention this morning.
+        {intro}
       </p>
 
+      {items.length === 0 && !loading && (
+        <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+          <Link to="/events" className="font-medium text-blue-700 hover:underline">Find upcoming events</Link>
+          <Link to="/guides" className="font-medium text-blue-700 hover:underline">Explore local guides</Link>
+          {brief.isError && <button type="button" onClick={() => void brief.refetch()} className="font-medium text-blue-700 hover:underline">Retry edition</button>}
+        </div>
+      )}
       <ol className="space-y-2.5">
         {items.map((story, idx) => {
           const lead = categoryLead(story.category);
@@ -253,7 +246,7 @@ export default function TodaysBriefBlock({ stories }: { stories: BriefStory[] })
       <p className="mt-4 pt-3 border-t border-slate-200/80 text-[11px] font-mono uppercase tracking-wider text-slate-500">
         — The Brief desk
       </p>
-      <GinaSponsorLine gina={gina} />
+      {cityId === "default" && <GinaSponsorLine gina={gina} />}
     </aside>
   );
 }

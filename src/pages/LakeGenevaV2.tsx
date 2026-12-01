@@ -785,14 +785,18 @@ const LakeGenevaV2 = () => {
             </div>
 
 
+            {/* The daily edition is independent of the live feed. Even when
+                there are no stories or a feed request fails, keep this entry point. */}
+            {viewMode === 'all' && (
+              <TodaysBriefBlock stories={stories.slice(0, 12)} storiesLoading={storiesLoading} storiesFailed={!!storiesError} />
+            )}
+
             {/* Lead stories - pyramid: first full-width, second+third side by side */}
             {/* Show pyramid only in 'all' mode, hide in 'recent' mode for pure chronological */}
             {!storiesLoading && filteredStories.length > 0 && viewMode !== 'recent' && viewMode !== 'topic' && (
               <div className="mb-6 space-y-5">
                 {/* Sunday "week in review" — self-hides outside its 4-day window */}
                 <WeeklyRecapBlock />
-                {/* Sprint 4: Today's Brief — editorial 3-bullet morning summary */}
-                <TodaysBriefBlock stories={filteredStories.slice(0, 3) as any} />
                 {/* One-line "on the lake today" beat */}
                 <LakeBeatLine />
                 {/* Anchored daily content: Today in Lake Geneva History */}
