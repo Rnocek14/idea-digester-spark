@@ -65,19 +65,19 @@ export function planBucket(date: string, today: string): PlanBucket | null {
 
 /** A conflicting explicit source date needs review, not a calendar listing. */
 export function isPublishableLocalEvent(
-  event: { title: string; event_date: string | null; metadata?: unknown; content?: string | null; original_url?: string | null; source?: { name?: string | null } | null },
+  event: { title: string; event_date: string | null; metadata?: unknown; content?: string | null | undefined; original_url?: string | null | undefined; source?: { name?: string | null | undefined } | null | undefined },
   cityId: string,
 ): boolean {
   if (!event.event_date || /^\s*(?:cancelled|canceled)\s*[:–—-]/i.test(event.title)) return false;
   const metadata = event.metadata && typeof event.metadata === "object" && !Array.isArray(event.metadata)
     ? event.metadata as Record<string, unknown> : {};
   const localVenue = ["venue", "location"].some(key => typeof metadata[key] === "string" && LOCAL.test(metadata[key] as string));
-  const sourceName = event.source?.name || (typeof metadata.source_name === "string" ? metadata.source_name : "");
+  const sourceName = event.source?.name || (typeof metadata["source_name"] === "string" ? metadata["source_name"] : "");
   // Use original source evidence, not a generated summary or a broad regional
   // feed's name, to justify a regional broadcaster's calendar item.
   if (cityId === "default" && !localVenue && !isLakeGenevaEditorialItem(event.title, sourceName, event.content || "")) return false;
   if (cityId === "default" && /\bwest allis\b/i.test(event.title) && !LOCAL.test(event.title) && !localVenue) return false;
-  const declared = typeof metadata.original_event_date === "string" ? explicitEventDate(metadata.original_event_date) : null;
+  const declared = typeof metadata["original_event_date"] === "string" ? explicitEventDate(metadata["original_event_date"]) : null;
   const original = sourceEventDate(event.title, event.content || "");
   if (declared && declared !== event.event_date) return false;
   if (original && original !== event.event_date) return false;

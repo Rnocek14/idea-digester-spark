@@ -13,19 +13,19 @@ export function eventTitleKey(title: string): string {
 }
 
 export type DedupeEvent = {
-  id: string; title: string; event_date: string | null; event_time?: string | null;
-  original_url?: string | null; metadata?: unknown; summary?: string | null;
-  image_url?: string | null; featured_in_later?: boolean | null;
-  source?: { name?: string | null } | null;
+  id: string; title: string; event_date: string | null; event_time?: string | null | undefined;
+  original_url?: string | null | undefined; metadata?: unknown; summary?: string | null | undefined;
+  image_url?: string | null | undefined; featured_in_later?: boolean | null | undefined;
+  source?: { name?: string | null | undefined } | null | undefined;
 };
 function meta(event: DedupeEvent): Record<string, unknown> {
   return event.metadata && typeof event.metadata === "object" && !Array.isArray(event.metadata) ? event.metadata as Record<string, unknown> : {};
 }
 export function canonicalVenue(event: DedupeEvent): string {
   const metadata = meta(event);
-  const explicit = [metadata.venue, metadata.location].find(v => typeof v === "string" && v.trim()) as string | undefined;
+  const explicit = [metadata["venue"], metadata["location"]].find(v => typeof v === "string" && v.trim()) as string | undefined;
   const suffix = event.title.match(/\s+(?:at|@)\s+(.+?)(?:\s+[-–—]\s+|$)/i)?.[1];
-  const sourceName = event.source?.name || String(metadata.source_name || "");
+  const sourceName = event.source?.name || String(metadata["source_name"] || "");
   let organizer = "";
   // Narrow organizer rule: both the known venue's feed name and actual
   // organizer hostname must agree. A regional tourism feed is not a venue.
