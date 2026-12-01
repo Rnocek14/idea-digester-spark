@@ -22,7 +22,7 @@ function getWidget():Promise<WidgetApi>{
  }).catch(err=>{loader=null;throw err});
  return loader;
 }
-export const briefSiteKey=String(import.meta.env.VITE_BRIEF_TURNSTILE_SITE_KEY||"").trim();
+export const briefSiteKey=String(import.meta.env['VITE_BRIEF_TURNSTILE_SITE_KEY']||"").trim();
 export default function BriefBotCheck({onToken}:{onToken:(token:string)=>void}){
  const root=useRef<HTMLDivElement>(null);
  const [failed,setFailed]=useState(false);
