@@ -1,3 +1,5 @@
+import { useCityConfig } from "@/hooks/useCityConfig";
+import { briefDate, calendarWeekday, isPublishableLocalEvent } from "@/lib/briefEditorial";
 import { eventTitleKey } from "@/lib/eventDedupe";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -129,11 +131,12 @@ interface HappeningTodayWidgetProps {
 }
 
 export default function HappeningTodayWidget({ enabled = true }: HappeningTodayWidgetProps) {
-  const todayStr = new Date().toISOString().split('T')[0];
-  const todayDow = new Date().getDay();
+  const { id: cityId } = useCityConfig();
+  const todayStr = briefDate(cityId);
+  const todayDow = calendarWeekday(todayStr);
   
   const { data: events = [], isLoading } = useQuery({
-    queryKey: ["happening-today", todayStr],
+    queryKey: ["happening-today", cityId, todayStr],
     queryFn: async () => {
       const { data, error } = await runCityScoped((scoped) =>
         maybeCity(supabase
@@ -155,6 +158,7 @@ export default function HappeningTodayWidget({ enabled = true }: HappeningTodayW
       const seenTitle = new Set<string>();
       return (data || [])
         .filter((event: HappeningEvent) => {
+          if (!isPublishableLocalEvent(event, cityId)) return false;
           // Exclude pure nightlife (trivia/karaoke-only events)
           if (isNightlifeOnly(event.metadata)) return false;
 

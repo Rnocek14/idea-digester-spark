@@ -1,10 +1,11 @@
+import { useCityConfig } from "@/hooks/useCityConfig";
+import { addCalendarDays, briefDate, isPublishableLocalEvent, planBucket, weekendBounds } from "@/lib/briefEditorial";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@/lib/router-compat";
 import { CalendarDays, ArrowRight, Sparkles, MapPin } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { getCityId, maybeCity, runCityScoped } from "@/lib/cityId";
 import {
   categoryEmoji,
   extractVenue,
@@ -15,7 +16,7 @@ import {
 } from "@/lib/eventUtils";
 
 type Bucket = {
-  key: "tonight" | "weekend" | "next_week";
+  key: "tonight" | "this_week" | "weekend" | "next_week" | "later";
   label: string;
   hint: string;
   events: EventRow[];
@@ -34,32 +35,31 @@ export default function ComingUpRail() {
   const [filter, setFilter] = useState<string>("all");
   const [tab, setTab] = useState<string>("tonight");
 
+  const { id: cityId } = useCityConfig();
+  const todayStr = briefDate(cityId);
   const { data: events = [], isLoading } = useQuery({
-    queryKey: ["coming-up-rail"],
+    queryKey: ["coming-up-rail", cityId, todayStr],
     queryFn: async () => {
-      const today = new Date();
-      const todayStr = localDateStr(today);
-      const horizon = new Date(today);
-      horizon.setDate(today.getDate() + 14);
-      const horizonStr = localDateStr(horizon);
+      const horizonStr = addCalendarDays(todayStr, 14);
 
-      const { data, error } = await runCityScoped((scoped) =>
-        maybeCity(supabase
+      const { data, error } = await supabase
         .from("content_queue")
         .select(
           "id, title, summary, category, event_date, event_time, performer, original_url, image_url, geo_tier, geo_label, metadata",
-        ), scoped)
+        )
+        .eq("city_id", cityId)
+        .gte("geo_tier", 1)
+        .lte("geo_tier", 2)
         .in("status", ["approved", "auto_published", "published"])
         .in("safety_level", ["safe", "soft_sensitive"])
         .gte("event_date", todayStr)
         .lte("event_date", horizonStr)
         .order("event_date", { ascending: true })
         .order("event_time", { ascending: true, nullsFirst: false })
-        .limit(60)
-      );
+        .limit(100);
 
       if (error) throw error;
-      return (data || []) as EventRow[];
+      return ((data || []) as EventRow[]).filter((event) => isPublishableLocalEvent(event, cityId));
     },
     staleTime: 5 * 60 * 1000,
   });
@@ -67,22 +67,8 @@ export default function ComingUpRail() {
   if (isLoading) return null;
   if (events.length === 0) return null;
 
-  const today = new Date();
-  const todayStr = localDateStr(today);
-
-  // This weekend = upcoming Fri/Sat/Sun (or remainder if mid-weekend)
-  const day = today.getDay(); // 0=Sun..6=Sat
-  const daysUntilFriday = day === 0 ? -2 : (5 - day + 7) % 7;
-  const friday = new Date(today);
-  friday.setDate(today.getDate() + daysUntilFriday);
-  const fridayStr = localDateStr(friday);
-  const sunday = new Date(friday);
-  sunday.setDate(friday.getDate() + 2);
-  const sundayStr = localDateStr(sunday);
-
-  const nextWeekStart = new Date(sunday);
-  nextWeekStart.setDate(sunday.getDate() + 1);
-  const nextWeekStartStr = localDateStr(nextWeekStart);
+  const { friday: fridayStr, sunday: sundayStr } = weekendBounds(todayStr);
+  const displayDate = (date: string) => new Date(date + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
   // Hero pick: highest-priority Tier-1 weekend event in the next 14 days.
   const heroPick =
@@ -103,33 +89,31 @@ export default function ComingUpRail() {
   const seen = new Set<string>();
   if (heroPick) seen.add(heroPick.id);
   const tonight: EventRow[] = [];
+  const thisWeek: EventRow[] = [];
   const weekend: EventRow[] = [];
   const nextWeek: EventRow[] = [];
+  const later: EventRow[] = [];
 
   for (const e of events) {
     if (!e.event_date) continue;
     if (seen.has(e.id)) continue;
     if (!passesFilter(e)) continue;
-    if (e.event_date === todayStr) {
-      tonight.push(e);
-      seen.add(e.id);
-    } else if (e.event_date >= fridayStr && e.event_date <= sundayStr) {
-      weekend.push(e);
-      seen.add(e.id);
-    } else if (e.event_date >= nextWeekStartStr) {
-      nextWeek.push(e);
-      seen.add(e.id);
-    }
+    const bucket = planBucket(e.event_date, todayStr);
+    if (bucket === "today") tonight.push(e);
+    if (bucket === "this_week") thisWeek.push(e);
+    if (bucket === "weekend") weekend.push(e);
+    if (bucket === "next_week") nextWeek.push(e);
+    if (bucket === "later") later.push(e);
+    seen.add(e.id);
   }
 
   const buckets: Bucket[] = ([
-    { key: "tonight", label: "Tonight", hint: "Happening today", events: tonight.slice(0, 7) },
+    { key: "tonight", label: "Today", hint: "Happening today", events: tonight.slice(0, 7) },
+    { key: "this_week", label: "This Week", hint: "Before the weekend", events: thisWeek.slice(0, 7) },
     {
       key: "weekend",
       label: "This Weekend",
-      hint: friday.toLocaleDateString([], { month: "short", day: "numeric" }) +
-        " – " +
-        sunday.toLocaleDateString([], { month: "short", day: "numeric" }),
+      hint: displayDate(fridayStr) + " – " + displayDate(sundayStr),
       events: weekend.slice(0, 7),
     },
     {
@@ -138,6 +122,7 @@ export default function ComingUpRail() {
       hint: "Plan ahead",
       events: nextWeek.slice(0, 7),
     },
+    { key: "later", label: "Coming Up", hint: "Further ahead", events: later.slice(0, 7) },
   ] as Bucket[]).filter((b) => b.events.length > 0);
 
   if (buckets.length === 0 && !heroPick) return null;

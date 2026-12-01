@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import PageShell from "@/components/PageShell";
 import { StoryCard } from "@/components/StoryCard";
 import WeatherWidget from "@/components/WeatherWidget";
-import LiveIncidentsSidebar from "@/components/LiveIncidentsSidebar";
+import LiveIncidentsSidebar, { useIncidentStatus } from "@/components/LiveIncidentsSidebar";
 import NightlifeWidget from "@/components/NightlifeWidget";
 import HappeningTodayWidget from "@/components/HappeningTodayWidget";
 import ComingUpRail from "@/components/ComingUpRail";
@@ -54,69 +54,30 @@ const HOME_SOCIAL_IMAGE =
 // Category order for topic mode filtering
 const categoryOrder = ['news', 'civic', 'events', 'dining', 'community', 'schools', 'real_estate'];
 
-// Dynamic LIVE column header - shows green when all clear, red when active incidents
-// Includes freshness timestamp for credibility
+// Right Now shares the same listing query as the incident card. A database
+// refresh is not proof that every upstream emergency source has been checked.
 const LiveColumnHeader = () => {
-  const { id: cityId } = useCityConfig();
-  const { data: incidentStatus, dataUpdatedAt } = useQuery({
-    queryKey: ["has-active-incidents", cityId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("incidents")
-        .select("id")
-        .eq("status", "active")
-        .eq("city_id", cityId)
-        .limit(1);
-      if (error) return { hasActive: false };
-      return { hasActive: (data?.length || 0) > 0 };
-    },
-    refetchInterval: 30000,
-  });
-
-  const isActive = incidentStatus?.hasActive === true;
-  
-  // Calculate relative time since last update
-  const getRelativeUpdateTime = () => {
-    if (!dataUpdatedAt) return null;
-    const now = Date.now();
-    const diffMs = now - dataUpdatedAt;
-    const diffMins = Math.floor(diffMs / 60000);
-    
-    if (diffMins < 1) return 'Just now';
-    if (diffMins === 1) return '1 min ago';
-    if (diffMins < 60) return `${diffMins} min ago`;
-    const diffHours = Math.floor(diffMins / 60);
-    if (diffHours === 1) return '1 hr ago';
-    return `${diffHours} hrs ago`;
-  };
-
-  // Re-render every minute to keep timestamp fresh
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const interval = setInterval(() => setTick(t => t + 1), 60000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const updateTime = getRelativeUpdateTime();
-
+  const { presentation, dataUpdatedAt } = useIncidentStatus();
+  const display = {
+    checking: { label: "Checking reports", color: "text-slate-300", dot: "bg-slate-400" },
+    unavailable: { label: "Status unavailable", color: "text-amber-300", dot: "bg-amber-400" },
+    active: { label: "Reports listed", color: "text-red-300", dot: "bg-red-500 animate-pulse" },
+    monitoring: { label: "Monitoring", color: "text-amber-300", dot: "bg-amber-400" },
+    none: { label: "No incidents listed", color: "text-slate-300", dot: "bg-slate-400" },
+  }[presentation];
   return (
-      <div className="mb-4">
-      {/* Bold dark header - warmer than pure black */}
+    <div className="mb-4">
       <div className="bg-slate-800 text-white px-3 py-2.5 mb-3 rounded-xs">
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-mono uppercase tracking-widest">[RIGHT NOW]</span>
-          {isActive ? (
-            <span className="w-1.5 h-1.5 bg-red-500 animate-pulse" />
-          ) : (
-            <>
-              <span className="w-1.5 h-1.5 bg-green-400" />
-              <span className="text-[10px] font-mono text-green-400 uppercase">All Clear</span>
-            </>
-          )}
+          <span className={`w-1.5 h-1.5 ${display.dot}`} />
+          <span className={`text-[10px] font-mono uppercase ${display.color}`}>{display.label}</span>
         </div>
       </div>
       <p className="text-[10px] font-mono text-slate-500 uppercase tracking-wider">
-        {updateTime ? `Updated ${updateTime}` : 'Real-time status'}
+        {dataUpdatedAt && presentation !== "checking" && presentation !== "unavailable"
+          ? `Listings checked ${new Date(dataUpdatedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" })} CT`
+          : "Community incident listings"}
       </p>
     </div>
   );
@@ -285,7 +246,7 @@ const LakeGenevaV2 = () => {
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const { stories, storiesLoading, storiesError } = useLocalFeed();
+  const { stories, storiesLoading, storiesError, refetchStories } = useLocalFeed();
 
   // Query sponsor
   const { data: sponsor } = useQuery({
@@ -958,8 +919,9 @@ const LakeGenevaV2 = () => {
               <div className="text-center py-16">
                 <p className="text-slate-900 font-medium mb-2">We're having trouble loading stories</p>
                 <p className="text-slate-500 text-sm">
-                  This is on us, not a quiet news day. Please refresh in a moment.
+                  This is on us, not a quiet news day.
                 </p>
+                <button type="button" onClick={() => void refetchStories()} className="mt-4 min-h-10 rounded-md border border-slate-300 px-4 text-sm text-slate-800 hover:bg-stone-50">Try again</button>
               </div>
             ) : filteredStories.length === 0 ? (
               <div className="text-center py-16">
@@ -1258,7 +1220,7 @@ const LakeGenevaV2 = () => {
               <div className="max-w-md mx-auto text-center">
                 <h2 className="text-xl font-semibold text-foreground mb-2">Get the Brief in your inbox</h2>
                 <p className="text-sm text-muted-foreground mb-5">
-                  Join locals who start their day with Lake Geneva Brief — free, 5-minute read.
+                  Local stories and weekend plans, delivered free to your inbox.
                 </p>
                 <form onSubmit={handleSubscribe} className="flex gap-3">
                   <Input

@@ -1,0 +1,30 @@
+# Brief: phase one — editorial foundation
+
+## Product invariants
+- Keep the Right Now / Latest / Later structure and Lake Geneva's existing visual identity, masthead, Shore Path and Community Desk.
+- Future editions share technology, not a compulsory Lake Geneva aesthetic or Lake Geneva-specific locality rules.
+- No fabricated stories, votes, contributors or claims of complete safety coverage.
+
+## Production audit, December 1, 2026
+- 186 automatically published items created in seven days; 119 pending.
+- Five active email subscribers. Daily newsletter last recorded sent August 16; 53 editions ready, and the recent ready editions have auto-send disabled. Weekend last sent November 26.
+- Ten of 27 active source rows recorded a successful fetch in seven days; 16 restaurant rows have no recorded successful fetch. Determine whether those rows use a separate business-story workflow before treating them as ingestion failures.
+- PIER 290, Visit Lake Geneva Events and Walworth County Community News have sustained zero-item warnings. A successful fetch with zero new items isn't necessarily an outage; verify source output, parser and dedupe independently.
+- Recent tier-1 items include out-of-area parking/bus/news headlines. Event dates also disagree with explicit dates in titles. Fix upstream locality and date validation as well as public rendering.
+- Latest GitHub test workflow failed at setup-node because the repository now contains bun.lock rather than package-lock.json. It also refers to the previous SPA build and typecheck paths; adapt to TanStack Start.
+- Public page extraction returned loading states, while database records exist. A real hydrated-browser smoke test is required; do not infer missing data from crawler output.
+
+## This change
+Shared Right Now listing state and cautious wording; error/loading/retry handling; temporary Lake Geneva-specific editorial safeguards; event date and geography filtering; Central-time calendar dates and correct current-weekend/midweek buckets; preserve original layouts and existing pages. Tests cover pure editorial decisions. These frontend safeguards are NOT a substitute for fixing ingestion, verifying actual source coverage, and validating newsletter drafts.
+
+## Next gate: publication health
+1. Restore green typecheck/build/edge tests and mobile browser smoke checks.
+2. Inspect deployed ingest-news and sync-rss vs repo, identify false locality attribution, and fix it at ingestion. Validate against representative legitimate local and out-of-area articles. Do not mass-delete historical records.
+3. Validate actual event source output against dates, venues and cancellations. Dedupe by verified venue/date/time, not title alone.
+4. Check daily brief, local history and community blocks after hydration. Distinguish empty, failed, and stale states.
+5. Validate newest daily newsletter editorial content, current opted-in audience and preview/test delivery before enabling future-only sends. Do not send the backlog.
+6. Instrument repeat readers and subscriber conversion. Confirm the working weekly cadence while daily delivery remains paused.
+7. Once reliable, improve the existing Community Desk and trial one clearly labeled, genuinely local participation feature. Expand only after sustained engagement and viable operations.
+
+## Release gate
+Review the patch, run tests, preview desktop and mobile, and confirm no production schema changes or outbound sends occurred. Do not publish until checks are understood.

@@ -1,3 +1,4 @@
+import { briefDate, isLakeGenevaEditorialItem, isPublishableLocalEvent } from "@/lib/briefEditorial";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { isAllowedStoryImage } from "@/lib/imagePolicy";
@@ -84,22 +85,23 @@ export const useLocalFeed = () => {
   };
 
   // Fetch stories with priority ordering + tier-0 cap + thin-feed fallback
-  const { data: stories = [], isLoading: storiesLoading, error: storiesError } = useQuery<any[]>({
+  const { data: stories = [], isLoading: storiesLoading, error: storiesError, refetch: refetchStories } = useQuery<any[]>({
     queryKey: ["public-stories-v2", cityId],
     queryFn: async () => {
       const nowMs = Date.now();
       const twoWeeksAgo = new Date(nowMs - 14 * 24 * 60 * 60 * 1000).toISOString();
       const threeWeeksAgo = new Date(nowMs - EXTENDED_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
       const now = new Date().toISOString();
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = briefDate(cityId, new Date(nowMs));
       const freshThresholdMs = 48 * 60 * 60 * 1000; // 48 hours
 
       // Helper: filter and process stories
       const processStories = (data: any[]) => {
         return data
           .filter((story: any) => {
-            // Exclude past events
-            if (story.event_date && story.event_date < todayStr!) return false;
+            // Prevent obviously misclassified regional stories from flooding the local edition.
+            if (cityId === "default" && !isLakeGenevaEditorialItem(story.title || "", story.source?.name || "", story.summary || "")) return false;
+            if (story.event_date && (story.event_date < todayStr || !isPublishableLocalEvent(story, cityId))) return false;
             const category = (story.category || '').toLowerCase();
             // Use AI-classified verticals to distinguish marquee local events
             // (e.g. Riviera concerts tagged ["local","nightlife"]) from pure
@@ -121,7 +123,7 @@ export const useLocalFeed = () => {
             return true;
           })
           .map((story: any) => {
-            const createdMs = new Date(story.created_at).getTime();
+            const createdMs = new Date(story.publish_date || story.created_at).getTime();
             const isFresh = (nowMs - createdMs) < freshThresholdMs;
             // Image policy: drop TV-station weather screenshots and radar art
             // before falling back to the curated civic/category set.
@@ -160,7 +162,7 @@ export const useLocalFeed = () => {
           .gte("created_at", since)
           .gte("publish_date", since)
           .lte("publish_date", now)
-          .order("geo_tier", { ascending: false })  // Tier 2 → 1 → 0 so hyperlocal fits inside LIMIT
+          .order("geo_tier", { ascending: true })  // Tier 1 before tier 2 within the candidate window
           .order("created_at", { ascending: false })
           .limit(cap);
       };
@@ -189,7 +191,7 @@ export const useLocalFeed = () => {
       // Calculate composite score: tier_weight + freshness_boost - age_decay
       const calculateScore = (story: any): number => {
         const tierWeight = TIER_SCORE_WEIGHTS[story.geo_tier as keyof typeof TIER_SCORE_WEIGHTS] ?? TIER_SCORE_WEIGHTS[0];
-        const ageMs = nowMs - new Date(story.created_at).getTime();
+        const ageMs = Math.max(0, nowMs - new Date(story.publish_date || story.created_at).getTime());
         const ageDays = ageMs / (24 * 60 * 60 * 1000);
         const freshBonus = story._isFresh ? FRESH_BOOST : 0;
         const ageDecay = Math.min(ageDays * RECENCY_DECAY_PER_DAY, 30); // Cap decay at 30 points
@@ -331,7 +333,7 @@ export const useLocalFeed = () => {
     staleTime: 60000,
   });
 
-  return { stories, storiesLoading, storiesError };
+  return { stories, storiesLoading, storiesError, refetchStories };
 };
 
 export { getCategoryFallbackImage };

@@ -1,3 +1,5 @@
+import { useCityConfig } from "@/hooks/useCityConfig";
+import { addCalendarDays, briefDate, isPublishableLocalEvent } from "@/lib/briefEditorial";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@/lib/router-compat";
@@ -6,7 +8,6 @@ import { supabase } from "@/integrations/supabase/client";
 import PageShell from "@/components/PageShell";
 import { PageMeta } from "@/components/PageMeta";
 import { Button } from "@/components/ui/button";
-import { getCityId, runCityScoped } from "@/lib/cityId";
 import {
   EVENT_CATEGORIES,
   categoryEmoji,
@@ -26,21 +27,18 @@ export default function Events() {
   const [category, setCategory] = useState<string>("all");
   const [geo, setGeo] = useState<GeoFilter>("all");
 
-  const { data: events = [], isLoading } = useQuery({
-    queryKey: ["events-page"],
+  const { id: cityId } = useCityConfig();
+  const todayStr = briefDate(cityId);
+  const { data: events = [], isLoading, isError, refetch } = useQuery({
+    queryKey: ["events-page", cityId, todayStr],
     queryFn: async () => {
-      const today = new Date();
-      const todayStr = localDateStr(today);
-      const horizon = new Date(today);
-      horizon.setDate(today.getDate() + 60);
-      const horizonStr = localDateStr(horizon);
-
-      const { data, error } = await runCityScoped((scoped) => {
-          let q = supabase.from("content_queue").select(
+      const horizonStr = addCalendarDays(todayStr, 60);
+      const { data, error } = await supabase.from("content_queue").select(
           "id, title, summary, category, event_date, event_time, performer, original_url, image_url, geo_tier, geo_label, metadata",
-        );
-          if (scoped) q = q.eq("city_id", getCityId());
-          return q
+        )
+        .eq("city_id", cityId)
+        .gte("geo_tier", 1)
+        .lte("geo_tier", 2)
         .in("status", ["approved", "auto_published", "published"])
         .in("safety_level", ["safe", "soft_sensitive"])
         .gte("event_date", todayStr)
@@ -48,10 +46,9 @@ export default function Events() {
         .order("event_date", { ascending: true })
         .order("event_time", { ascending: true, nullsFirst: false })
         .limit(500);
-        });
 
       if (error) throw error;
-      return (data || []) as EventRow[];
+      return ((data || []) as EventRow[]).filter((event) => isPublishableLocalEvent(event, cityId));
     },
     staleTime: 5 * 60 * 1000,
   });
@@ -148,6 +145,11 @@ export default function Events() {
         {/* Body */}
         {isLoading ? (
           <div className="py-16 text-center text-slate-500 text-sm">Loading events…</div>
+        ) : isError ? (
+          <div role="status" className="py-12 text-center">
+            <p className="text-slate-900 font-medium">We couldn't load the calendar.</p>
+            <button type="button" onClick={() => void refetch()} className="mt-3 min-h-10 rounded-md border border-slate-300 px-4 text-sm">Try again</button>
+          </div>
         ) : grouped.length === 0 ? (
           <div className="py-16 text-center">
             <p className="text-slate-900 font-medium">No events match those filters.</p>

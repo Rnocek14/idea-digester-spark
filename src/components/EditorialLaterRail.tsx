@@ -1,9 +1,10 @@
+import { useCityConfig } from "@/hooks/useCityConfig";
+import { addCalendarDays, briefDate, isPublishableLocalEvent } from "@/lib/briefEditorial";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@/lib/router-compat";
 import { supabase } from "@/integrations/supabase/client";
 import { Sparkles } from "lucide-react";
 import { formatEventTime, localDateStr, type EventRow } from "@/lib/eventUtils";
-import { getCityId, maybeCity, runCityScoped } from "@/lib/cityId";
 
 type Pick = EventRow & {
   featured_in_later?: boolean | undefined;
@@ -17,63 +18,63 @@ type Pick = EventRow & {
  * Fallback: highest geo_tier upcoming events 5-30 days out (so the slot is never empty).
  */
 export default function EditorialLaterRail() {
-  const today = localDateStr(new Date());
+  const { id: cityId } = useCityConfig();
+  const today = briefDate(cityId);
 
   const { data: featured = [], isLoading } = useQuery({
-    queryKey: ["later-featured"],
+    queryKey: ["later-featured", cityId, today],
     queryFn: async () => {
-      const { data, error } = await runCityScoped((scoped) =>
-        maybeCity(supabase
+      const { data, error } = await supabase
         .from("content_queue")
         .select(
           "id, title, summary, category, event_date, event_time, image_url, geo_tier, geo_label, original_url, featured_rank, editorial_pick_reason, featured_in_later",
-        ), scoped)
+        )
+        .eq("city_id", cityId)
         .eq("featured_in_later", true)
         .gte("featured_until", today)
+        .gte("event_date", today)
+        .in("safety_level", ["safe", "soft_sensitive"])
+        .gte("geo_tier", 1)
+        .lte("geo_tier", 2)
         .in("status", ["approved", "auto_published", "published"])
         .order("featured_rank", { ascending: true, nullsFirst: false })
         .order("event_date", { ascending: true })
-        .limit(3)
-      );
+        .limit(15);
       if (error) throw error;
-      return (data || []) as Pick[];
+      return ((data || []) as Pick[]).filter((event) => isPublishableLocalEvent(event, cityId)).slice(0, 3);
     },
     staleTime: 5 * 60 * 1000,
   });
 
-  const fallbackStart = (() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 5);
-    return localDateStr(d);
-  })();
+  const fallbackStart = addCalendarDays(today, 5);
 
   const { data: fallback = [] } = useQuery({
-    queryKey: ["later-fallback"],
-    enabled: !isLoading && featured.length < 2,
+    queryKey: ["later-fallback", cityId, today],
+    enabled: !isLoading && featured.length < 3,
     queryFn: async () => {
-      const { data, error } = await runCityScoped((scoped) =>
-        maybeCity(supabase
+      const { data, error } = await supabase
         .from("content_queue")
         .select(
           "id, title, summary, category, event_date, event_time, image_url, geo_tier, geo_label, original_url",
-        ), scoped)
+        )
+        .eq("city_id", cityId)
         .in("status", ["approved", "auto_published", "published"])
         .in("safety_level", ["safe", "soft_sensitive"])
         .gte("geo_tier", 1)
+        .lte("geo_tier", 2)
         // No upper bound: an empty 30-day window used to render nothing at all.
         // The next dated events are better than a blank rail.
         .gte("event_date", fallbackStart)
         .order("geo_tier", { ascending: true })
         .order("event_date", { ascending: true })
-        .limit(3)
-      );
+        .limit(15);
       if (error) throw error;
-      return (data || []) as Pick[];
+      return ((data || []) as Pick[]).filter((event) => isPublishableLocalEvent(event, cityId)).slice(0, 3);
     },
     staleTime: 5 * 60 * 1000,
   });
 
-  const picks: Pick[] = featured.length > 0 ? featured : fallback;
+  const picks: Pick[] = [...featured, ...fallback.filter((event) => !featured.some((pick) => pick.id === event.id))].slice(0, 3);
   const isCurated = featured.length > 0;
 
   if (isLoading) return null;
@@ -112,12 +113,12 @@ export default function EditorialLaterRail() {
               <p className="text-sm font-semibold text-slate-900 mt-0.5 leading-snug">
                 {p.title}
               </p>
-              {isCurated && p.editorial_pick_reason && (
+              {p.featured_in_later && p.editorial_pick_reason && (
                 <p className="text-xs text-slate-600 mt-1 italic leading-snug">
                   {p.editorial_pick_reason}
                 </p>
               )}
-              {!isCurated && p.summary && (
+              {!p.featured_in_later && p.summary && (
                 <p className="text-xs text-slate-600 mt-1 leading-snug line-clamp-2">
                   {p.summary}
                 </p>
