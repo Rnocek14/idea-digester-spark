@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { X } from "lucide-react";
 import BriefSubscribeForm from "@/components/BriefSubscribeForm";
 import { useCityConfig } from "@/hooks/useCityConfig";
-import { SUBSCRIBE_SNOOZE_KEY, SUBSCRIBE_ACCEPTED_EVENT } from "@/lib/subscribeBrief";
+import { SUBSCRIBE_SNOOZE_KEY } from "@/lib/subscribeBrief";
 
 export const StickySubscribeBanner = () => {
   const {id,city_name}=useCityConfig();
@@ -24,10 +24,8 @@ export const StickySubscribeBanner = () => {
       }
       if(footer&&footer.top<window.innerHeight)setVisible(false);
     };
-    const accepted=()=>setDismissed(true);
     window.addEventListener("scroll",scroll,{passive:true});
-    window.addEventListener(SUBSCRIBE_ACCEPTED_EVENT,accepted);
-    return ()=>{window.removeEventListener("scroll",scroll);window.removeEventListener(SUBSCRIBE_ACCEPTED_EVENT,accepted);};
+    return ()=>{window.removeEventListener("scroll",scroll);};
   },[]);
   const dismiss=()=>{
     setDismissed(true);
@@ -41,7 +39,7 @@ export const StickySubscribeBanner = () => {
           <p className="font-semibold text-sm">{city_name} in your inbox</p>
           <button type="button" onClick={dismiss} aria-label="Dismiss newsletter signup" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-white/10"><X className="h-5 w-5"/></button>
         </div>
-        <BriefSubscribeForm placement="sticky-banner" inverse onAccepted={()=>setDismissed(true)}/>
+        <BriefSubscribeForm placement="sticky-banner" inverse/>
       </div>
     </aside>
   );

@@ -7,7 +7,8 @@ import { toast } from "sonner";
 type Draft={id:string;city_id:string;kind:string;headline:string;copy_text:string;target_url:string;expires_at:string;provenance_url:string|null};
 type Status={mode:string;configured_markets:number;enabled_markets:number;due_markets:number;review_count:number;drafted_24h:number;exceptions_count:number;exceptions:{city_id:string;last_error:string;last_status:string;next_run_at:string}[];drafts:Draft[]};
 type FacebookStatus={enabled:boolean;configured_channels:number;eligible_channels:number;accepted_7d:number;uncertain:number;paused_channels:number;exceptions:{city_id:string;last_error:string|null}[]};
-async function control(action:"status"|"plan_due"):Promise<{status:Status;run?:{processed:number;drafts_created:number;exceptions:number}|null;facebook?:FacebookStatus|null}>{
+type AudienceStatus={requests_enabled:boolean;daily_max:number;reserved_24h:number;requests_7d:number;provider_accepted_7d:number;unresolved_7d:number;confirmed_7d:number;confirmed_active:number;legacy_active:number;sources_7d:{source:string;count:number}[]};
+async function control(action:"status"|"plan_due"):Promise<{status:Status;run?:{processed:number;drafts_created:number;exceptions:number}|null;facebook?:FacebookStatus|null;audience?:AudienceStatus|null}>{
  const {data,error}=await supabase.functions.invoke("brief-growth-control",{body:{action}});
  if(error||!data?.ok||!data.status)throw Error("Growth engine is not available");
  return data;
@@ -20,6 +21,7 @@ export default function BriefNetworkControl(){
  },onError:()=>toast.error("Unable to plan due markets.")});
  const s=query.data?.status;
  const facebook=query.data?.facebook;
+ const audience=query.data?.audience;
  return <Card className="p-4 sm:p-5 space-y-4">
    <div className="flex flex-wrap items-start justify-between gap-3">
      <div><p className="text-xs uppercase tracking-widest text-slate-500">Brief Network</p><h2 className="text-xl font-semibold">Autonomous growth control</h2><p className="text-sm text-slate-600">City-scoped preparation · one queue · review only</p></div>
@@ -42,6 +44,17 @@ export default function BriefNetworkControl(){
        </div>)}
      </div>
    </>}
+   <div className="border-t pt-3 space-y-3"><h3 className="font-medium text-sm">Confirmed audience · Lake Geneva pilot</h3>
+     {!audience?<p className="text-sm text-slate-500">Confirmation metrics unavailable or not installed.</p>:<>
+      <p className="text-sm font-medium">{audience.requests_enabled?"Signup request gate enabled":"Signup request gate paused"}</p>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {[[audience.confirmed_active,"Confirmed active"],[audience.legacy_active,"Legacy active"],[audience.requests_7d,"Requests · 7d"],[audience.confirmed_7d,"Confirmed · 7d"],[audience.provider_accepted_7d,"Confirmation emails accepted · 7d"],[audience.unresolved_7d,"Unresolved emails · 7d"],[audience.reserved_24h+" / "+audience.daily_max,"Rolling send cap"]].map(([value,label])=><div key={String(label)} className="rounded border p-2"><p className="font-semibold tabular-nums">{value}</p><p className="text-xs text-slate-500">{label}</p></div>)}
+      </div>
+      <p className="text-xs text-slate-500">Legacy records are not counted as confirmed. Requests and confirmations in the last seven days are independent time windows, not a conversion rate.</p>
+      <h4 className="text-xs font-medium">Confirmed subscriptions by source · 7d (top 20)</h4>
+      {audience.sources_7d.length?audience.sources_7d.map(row=><div key={row.source} className="flex justify-between gap-2 text-xs"><span className="break-all">{row.source}</span><span>{row.count}</span></div>):<p className="text-xs text-slate-500">No confirmed source records.</p>}
+     </>}
+   </div>
    <div className="border-t pt-3 space-y-2"><h3 className="font-medium text-sm">Facebook delivery</h3>
      {!facebook?<p className="text-sm text-slate-500">Delivery status unavailable or not installed.</p>:<>
        <p className="text-sm font-medium">{facebook.enabled?"Global delivery gate enabled":"Globally paused"}</p>

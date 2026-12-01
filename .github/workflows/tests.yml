@@ -31,6 +31,8 @@ jobs:
       - name: SSR and mobile layout audit
         env:
           AUDIT_BASE_URL: http://127.0.0.1:4173
+          BRIEF_TEST_CONVERSIONS: '1'
+          VITE_BRIEF_TURNSTILE_SITE_KEY: 'mock-browser-test-key'
         run: |
           set -e
           ./node_modules/.bin/vite dev --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/brief-vite.log" 2>&1 &

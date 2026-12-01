@@ -215,7 +215,7 @@ async function main() {
       }
       // Test the two new public conversion paths with intercepted writes.
       // No actual signup, lead, notification or test email reaches production.
-      if (!process.argv[2]) {
+      if (new URL(base).hostname==='127.0.0.1' && process.env.BRIEF_TEST_CONVERSIONS==='1') {
         let stage='setup'
         const writes = []
         try {
@@ -231,6 +231,16 @@ async function main() {
               return route.continue()
             })
           }
+          await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit',route=>route.fulfill({status:200,contentType:'application/javascript',body:'window.turnstile={render:(el,opts)=>{const b=document.createElement("button");b.type="button";b.textContent="Mock human verification";b.onclick=()=>opts.callback("mock-captcha");el.appendChild(b);return "mock-id"},remove:()=>{}}'}))
+          const optIn=[]
+          await page.route('**/functions/v1/brief-subscribe',async route=>{
+            const req=route.request()
+            if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
+            if(req.method()!=='POST')return route.abort()
+            optIn.push(req.postDataJSON())
+            const data=req.postDataJSON().action==='confirm'?{confirmed:true}:{accepted:true}
+            return route.fulfill({status:200,headers:{...cors,'content-type':'application/json'},body:JSON.stringify(data)})
+          })
           let notifications=0
           await page.route('**/functions/v1/notify-on-lead',async route=>{
             if(route.request().method()==='POST')notifications++
@@ -246,9 +256,19 @@ async function main() {
           await signup.getByRole('textbox',{name:'Your email address'}).fill('brief-test@example.test')
           stage='signup submission'
           await signup.getByRole('button',{name:'Subscribe free'}).click()
+          await signup.getByRole('button',{name:'Mock human verification'}).click()
+          await signup.getByRole('button',{name:'Subscribe free'}).click()
           await signup.getByText('Thanks for your request.',{exact:true}).waitFor()
-          const subscriber=writes.find(w=>w.table==='subscribers')
-          if(!subscriber||subscriber.body.source!=='campaign:qa-local-partner'||subscriber.body.email!=='brief-test@example.test')throw new Error('Signup did not preserve campaign attribution')
+          const subscriber=optIn.find(w=>w.action==='request')
+          if(!subscriber||subscriber.source!=='campaign:qa-local-partner'||subscriber.email!=='brief-test@example.test'||subscriber.challenge!=='mock-captcha'||subscriber.consent!=='weekly-v1')throw new Error('Signup did not preserve campaign attribution and consent')
+          if(writes.some(w=>w.table==='subscribers'))throw new Error('Public signup bypassed confirmation endpoint')
+          stage='explicit confirmation'
+          await page.goto(base+'/confirm-subscription#token='+'a'.repeat(64),{waitUntil:'domcontentloaded'})
+          await page.getByRole('button',{name:'Confirm subscription',exact:true}).waitFor()
+          if(optIn.some(w=>w.action==='confirm'))throw new Error('GET activated subscriber')
+          await page.getByRole('button',{name:'Confirm subscription',exact:true}).click()
+          await page.getByText("Your email is confirmed.",{exact:false}).waitFor()
+          if(optIn.filter(w=>w.action==='confirm').length!==1)throw new Error('Confirmation action missing or repeated')
           stage='advertiser form hydration'
           await page.goto(base+'/advertise',{waitUntil:'domcontentloaded'})
           await page.locator('form[data-ready="true"]').waitFor()

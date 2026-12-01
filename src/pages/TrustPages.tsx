@@ -100,7 +100,7 @@ export function Privacy() {
       <ul>
         <li>
           <strong>Email address</strong> — if you subscribe to the newsletter, join a
-          waitlist, or contact us. Used only to send you what you asked for.
+          waitlist, or contact us. Used only to send you what you asked for. New weekly subscriptions require email confirmation. Signup requests include a bot verification through Cloudflare Turnstile and a source or referral code, if present; the email provider delivers the confirmation message. Pending verification records expire after 24 hours and are scheduled for cleanup after seven days.
         </li>
         <li>
           <strong>Zip code / approximate location</strong> — only when you use the city

@@ -25,6 +25,7 @@ serve(async(req)=>{
    const {data,error}=await db.rpc("brief_growth_status");
    if(error||!data)return reply({error:"Growth database not ready"},503);
    const social=await db.rpc("brief_facebook_status");
-   return reply({ok:true,mode:"review_only",status:data,run,facebook:social.error?null:social.data});
+   const audience=await db.rpc("brief_signup_status");
+   return reply({ok:true,mode:"review_only",status:data,run,facebook:social.error?null:social.data,audience:audience.error?null:audience.data});
  }catch{return reply({error:"Growth control unavailable"},500);}
 });
