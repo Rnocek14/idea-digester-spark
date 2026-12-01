@@ -1,4 +1,5 @@
 import { aiFetch } from "../_shared/ai.ts";
+import { lakeGenevaLocality } from "../_shared/lakeGenevaLocality.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -2045,7 +2046,9 @@ When in doubt between safe and soft_sensitive, choose safe. When in doubt betwee
           }
           
           // Detect locality tier for hyperlocal filtering BEFORE status decision
-          const locality = detectLocality(title, aiResult.summary);
+          const isLakeGenevaEdition = !source.city_id || source.city_id === "default";
+          const verifiedLocality = isLakeGenevaEdition ? lakeGenevaLocality(title, rawContent) : null;
+          const locality = verifiedLocality ?? detectLocality(title, rawContent);
           
           // Order matters: the non-local check runs FIRST. detectLocality reads
           // title + AI summary, and the summary nearly always name-drops Lake
@@ -2055,7 +2058,11 @@ When in doubt between safe and soft_sensitive, choose safe. When in doubt betwee
           let geoTier: number;
           let geoLabel: string | null;
 
-          if (isNonLocalStory(title, aiResult.summary)) {
+          if (verifiedLocality) {
+            // Source names and AI summaries cannot promote regional content.
+            geoTier = verifiedLocality.tier;
+            geoLabel = verifiedLocality.label;
+          } else if (isNonLocalStory(title, rawContent)) {
             // Non-local city in the headline - regional at best
             geoTier = 0;
             geoLabel = null;
@@ -2115,6 +2122,14 @@ When in doubt between safe and soft_sensitive, choose safe. When in doubt betwee
           let holdReason = statusResult.holdReason;
           let decisionPath = statusResult.decisionPath;
 
+          // A broad publishing rule cannot override the local-evidence gate.
+          // Keep these rows for editorial review, not in the public edition.
+          if (isLakeGenevaEdition && geoTier === 0 && ["published", "auto_published"].includes(status)) {
+            status = "pending";
+            holdReason = "locality_review";
+            decisionPath = "locality_review";
+          }
+
           // Apply the daily obituary cap after the normal gates.
           const isObituaryItem = /obituar/i.test(title);
           if (isObituaryItem && (status === "published" || status === "auto_published")) {
@@ -2139,7 +2154,7 @@ When in doubt between safe and soft_sensitive, choose safe. When in doubt betwee
             published_at: parsedDate,
           }, trustedForLocality);
 
-          if (isBreaking) {
+          if (isBreaking && geoTier >= 1) {
             console.log(`🔴 BREAKING: "${title.substring(0, 40)}..." (score: ${priorityScore})`);
           }
           console.log(`📋 Story "${title.substring(0, 40)}..." → category: ${aiCategory}, safety: ${safetyLevel}, status: ${status}${holdReason ? ` (${holdReason})` : ''}, path: ${decisionPath || 'none'}, priority: ${priorityScore}, geo: tier${geoTier}`);
@@ -2167,7 +2182,7 @@ When in doubt between safe and soft_sensitive, choose safe. When in doubt betwee
               safety_level: safetyLevel,
               safety_tags: aiResult.safety_tags || [],
               safety_reason: aiResult.safety_reason || "",
-              is_breaking: isBreaking,
+              is_breaking: isBreaking && geoTier >= 1 && ["published", "auto_published"].includes(status),
               priority_score: priorityScore,
               geo_tier: geoTier,
               geo_label: geoLabel,
@@ -2175,6 +2190,7 @@ When in doubt between safe and soft_sensitive, choose safe. When in doubt betwee
               decision_path: decisionPath || null,
               metadata: {
                 source_name: source.name,
+                locality_reason: verifiedLocality?.reason ?? "legacy_other_edition",
                 original_published_at: pubDate,
                 raw_event_date: pubDate,
                 event_date: eventDate,

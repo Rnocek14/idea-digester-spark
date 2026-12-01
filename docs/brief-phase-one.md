@@ -28,3 +28,8 @@ Shared Right Now listing state and cautious wording; error/loading/retry handlin
 
 ## Release gate
 Review the patch, run tests, preview desktop and mobile, and confirm no production schema changes or outbound sends occurred. Do not publish until checks are understood.
+
+## Phase 2: ingestion findings
+- Among 59 tier-1 auto-published news rows created in the most recent seven-day sample, 16 matched a conservative outside-city headline screen without a core local place in the title. This is a screening count, not a reviewed error rate.
+- Both webhook ingestion and RSS decisions were implicated. The webhook trusted the source default and caller-provided tier. RSS could derive locality from AI summaries and publisher defaults. The DB trigger checks combined title/summary/content and is not sufficient to prevent this.
+- The Lake Geneva-specific shared guard now requires actual headline or original excerpt evidence, keeps outside headlines at tier 0, distinguishes county and core-area content, and records the locality reason. The other-edition path remains legacy and must be validated separately before expanding. It may hold legitimate ambiguous stories for review; no historical content has been deleted or reclassified.
