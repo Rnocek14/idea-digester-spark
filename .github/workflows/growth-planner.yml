@@ -4,11 +4,13 @@ on:
     branches: ["**"]
     paths:
       - "docs/brief-growth-engine-*.sql"
+      - "docs/brief-facebook-*.sql"
       - "tests/sql/**"
       - ".github/workflows/growth-planner.yml"
   pull_request:
     paths:
       - "docs/brief-growth-engine-*.sql"
+      - "docs/brief-facebook-*.sql"
       - "tests/sql/**"
       - ".github/workflows/growth-planner.yml"
 jobs:
@@ -45,3 +47,9 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f docs/brief-growth-engine-prepare.sql
       - name: Exercise access, boundaries and 1000-market planning
         run: psql -X -v ON_ERROR_STOP=1 -f tests/sql/brief-growth-planner.sql
+      - name: Prepare mock Vault and protected social delivery schema
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/sql/brief-facebook-vault-fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/brief-facebook-delivery-prepare.sql
+      - name: Verify social delivery gates and durable receipts
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/sql/brief-facebook-delivery.sql

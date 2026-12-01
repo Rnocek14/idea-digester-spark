@@ -8,6 +8,7 @@ let external:ReturnType<typeof installFetchMock>;
 (globalThis as Record<string,unknown>).__createMockSupabase=()=>createMockSupabase(q=>{
   calls.push(q);
   if(q.table==="rpc:brief_growth_plan")return fail?{error:{message:"not configured"}}:{data:{processed:1,drafts_created:2,mode:"review_only"}};
+  if(q.table==="rpc:brief_facebook_status")return {data:{enabled:false,configured_channels:0}};
   if(q.table==="rpc:brief_growth_status")return fail?{error:{message:"not configured"}}:{data:{mode:"review_only",enabled_markets:1,review_count:2,drafts:[]}};
   return {};
 }).client;
@@ -23,14 +24,14 @@ test("unauthorized callers cannot see the queue or run the planner",async()=>{
 test("status is read-only",async()=>{
   const r=await invoke({action:"status"});assert.equal(r.status,200);
   assert.equal((await r.json()).status.review_count,2);
-  assert.deepEqual(calls.map(c=>c.table),["rpc:brief_growth_status"]);
+  assert.deepEqual(calls.map(c=>c.table),["rpc:brief_growth_status","rpc:brief_facebook_status"]);
   assert.equal(external.requests.length,0);
 });
 test("plan uses a bounded server-owned batch and never calls a delivery provider",async()=>{
   const r=await invoke({action:"plan_due",p_limit:999999,p_now:"1900-01-01",city_id:"other",sendNow:true});
   assert.equal(r.status,200);
   assert.deepEqual(calls[0].payload,{p_limit:50});
-  assert.deepEqual(calls.map(c=>c.table),["rpc:brief_growth_plan","rpc:brief_growth_status"]);
+  assert.deepEqual(calls.map(c=>c.table),["rpc:brief_growth_plan","rpc:brief_growth_status","rpc:brief_facebook_status"]);
   assert.equal(external.requests.length,0);
 });
 test("publishing and email actions are not supported",async()=>{

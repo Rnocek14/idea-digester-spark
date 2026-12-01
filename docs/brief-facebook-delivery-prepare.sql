@@ -96,9 +96,10 @@ returns jsonb language sql stable security invoker set search_path='' as $$
  join public.city_config cfg on cfg.id=a.city_id
  join vault.decrypted_secrets s on s.id=a.vault_secret_id
  where a.id=p_attempt_id and a.claim_token=p_claim_token and a.status='sending'
- and a.started_at>=now()-interval '15 minutes'
+ and a.started_at between now()-interval '15 minutes' and now()
  and d.kind='weekly_discovery' and d.source_story_id is null and d.status='delivery_pending' and d.expires_at>now()
- and d.created_at>=ch.enabled_at and ch.mode='auto_calendar' and ch.paused_at is null and ch.verified_at<=now()
+ and d.created_at between ch.enabled_at and now() and ch.mode='auto_calendar' and ch.paused_at is null and ch.verified_at<=now()
+ and case when cfg.timezone in (select name from pg_catalog.pg_timezone_names) then (now() at time zone cfg.timezone)::time>=time '09:00' and (now() at time zone cfg.timezone)::time<time '18:00' else false end
  and m.enabled and cfg.status='active' and cfg.site_domain=m.approved_host
  and exists(select 1 from public.brief_facebook_policy where id and enabled)
 $$;
@@ -122,5 +123,19 @@ end $$;
 
 revoke all on function public.brief_facebook_verify_worker(text),public.brief_facebook_claim(timestamptz),public.brief_facebook_payload(uuid,uuid),public.brief_facebook_finish(uuid,uuid,text,text,text) from public,anon,authenticated;
 grant execute on function public.brief_facebook_verify_worker(text),public.brief_facebook_claim(timestamptz),public.brief_facebook_payload(uuid,uuid),public.brief_facebook_finish(uuid,uuid,text,text,text) to service_role;
+create or replace function public.brief_facebook_status()
+returns jsonb language sql stable security invoker set search_path='' as $$
+ select jsonb_build_object(
+  'enabled',coalesce((select enabled from public.brief_facebook_policy where id),false),
+  'configured_channels',(select count(*) from public.brief_facebook_channels),
+  'eligible_channels',(select count(*) from public.brief_facebook_channels ch join public.brief_growth_markets g on g.city_id=ch.city_id join public.city_config c on c.id=ch.city_id where ch.mode='auto_calendar' and ch.paused_at is null and g.enabled and c.status='active' and c.site_domain=g.approved_host),
+  'accepted_7d',(select count(*) from public.brief_facebook_attempts where status='accepted' and finished_at>=now()-interval '7 days'),
+  'uncertain',(select count(*) from public.brief_facebook_attempts where status='uncertain' or (status='sending' and started_at<now()-interval '15 minutes')),
+  'paused_channels',(select count(*) from public.brief_facebook_channels where paused_at is not null),
+  'exceptions',coalesce((select jsonb_agg(to_jsonb(x)) from (select city_id,last_error,paused_at from public.brief_facebook_channels where paused_at is not null order by paused_at desc limit 20)x),'[]'::jsonb)
+ )
+$$;
+revoke all on function public.brief_facebook_status() from public,anon,authenticated;
+grant execute on function public.brief_facebook_status() to service_role;
 notify pgrst,'reload schema';
 commit;

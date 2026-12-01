@@ -6,7 +6,8 @@ import { toast } from "sonner";
 
 type Draft={id:string;city_id:string;kind:string;headline:string;copy_text:string;target_url:string;expires_at:string;provenance_url:string|null};
 type Status={mode:string;configured_markets:number;enabled_markets:number;due_markets:number;review_count:number;drafted_24h:number;exceptions_count:number;exceptions:{city_id:string;last_error:string;last_status:string;next_run_at:string}[];drafts:Draft[]};
-async function control(action:"status"|"plan_due"):Promise<{status:Status;run?:{processed:number;drafts_created:number;exceptions:number}|null}>{
+type FacebookStatus={enabled:boolean;configured_channels:number;eligible_channels:number;accepted_7d:number;uncertain:number;paused_channels:number;exceptions:{city_id:string;last_error:string|null}[]};
+async function control(action:"status"|"plan_due"):Promise<{status:Status;run?:{processed:number;drafts_created:number;exceptions:number}|null;facebook?:FacebookStatus|null}>{
  const {data,error}=await supabase.functions.invoke("brief-growth-control",{body:{action}});
  if(error||!data?.ok||!data.status)throw Error("Growth engine is not available");
  return data;
@@ -18,6 +19,7 @@ export default function BriefNetworkControl(){
    void query.refetch();
  },onError:()=>toast.error("Unable to plan due markets.")});
  const s=query.data?.status;
+ const facebook=query.data?.facebook;
  return <Card className="p-4 sm:p-5 space-y-4">
    <div className="flex flex-wrap items-start justify-between gap-3">
      <div><p className="text-xs uppercase tracking-widest text-slate-500">Brief Network</p><h2 className="text-xl font-semibold">Autonomous growth control</h2><p className="text-sm text-slate-600">City-scoped preparation · one queue · review only</p></div>
@@ -40,6 +42,15 @@ export default function BriefNetworkControl(){
        </div>)}
      </div>
    </>}
-   <p className="text-xs text-slate-500">This engine prepares drafts only. It cannot publish posts, send outreach, charge advertisers, or spend money. Social publishing and confirmed opt-in require separate verified integrations.</p>
+   <div className="border-t pt-3 space-y-2"><h3 className="font-medium text-sm">Facebook delivery</h3>
+     {!facebook?<p className="text-sm text-slate-500">Delivery status unavailable or not installed.</p>:<>
+       <p className="text-sm font-medium">{facebook.enabled?"Global delivery gate enabled":"Globally paused"}</p>
+       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+         {[[facebook.configured_channels,"Configured Pages"],[facebook.accepted_7d,"Provider acceptances · 7d"],[facebook.paused_channels,"Paused Pages"],[facebook.uncertain,"Unresolved attempts"]].map(([value,label])=><div key={String(label)} className="rounded border p-2"><p className="font-semibold tabular-nums">{value}</p><p className="text-xs text-slate-500">{label}</p></div>)}
+       </div>
+       {facebook.exceptions.map(e=><p key={e.city_id} className="text-xs text-amber-800">{e.city_id} · {e.last_error||"Review required"}</p>)}
+     </>}
+   </div>
+   <p className="text-xs text-slate-500">The planner itself only prepares drafts. The separately gated Facebook worker can deliver weekly calendar invitations after verified activation. No outreach, advertiser charges or ad spend are implemented here.</p>
  </Card>;
 }
