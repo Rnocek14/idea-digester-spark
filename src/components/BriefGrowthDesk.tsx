@@ -1,3 +1,4 @@
+import BriefNetworkControl from "@/components/BriefNetworkControl";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@/lib/router-compat";
@@ -89,6 +90,7 @@ export default function BriefGrowthDesk() {
       <Button variant="outline" size="sm" onClick={()=>void refetch()}>Refresh numbers</Button>
     </div>
     {isError&&<p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Growth metrics unavailable. The checklist and drafts are still usable.</p>}
+    <BriefNetworkControl/>
     <Card className="p-4 space-y-3">
       <div className="flex justify-between items-baseline gap-2"><h2 className="font-semibold">Road to 1,000 subscribers</h2><span className="text-xl font-semibold tabular-nums">{isPending?"…":data?.active??"—"}<span className="text-sm font-normal text-slate-500"> / 1,000</span></span></div>
       <div className="h-2 rounded-full bg-slate-100 overflow-hidden"><div className="h-full bg-blue-800" style={{width:progress+"%"}}/></div>

@@ -293,3 +293,7 @@ verify_jwt = false
 # Cron-invoked monthly; must run without a user JWT.
 [functions.refresh-real-estate-metrics]
 verify_jwt = false
+
+# Admin/service authorization is checked by requireAdmin inside the function.
+[functions.brief-growth-control]
+verify_jwt = false
