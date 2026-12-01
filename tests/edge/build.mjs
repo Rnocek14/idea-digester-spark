@@ -33,6 +33,8 @@ const TARGETS = [
   "generate-weekly-recap",
   "generate-daily-brief",
   "send-newsletter",
+  "autopilot-newsletter",
+  "autopilot-weekend-newsletter",
   "path-register",
 ];
 

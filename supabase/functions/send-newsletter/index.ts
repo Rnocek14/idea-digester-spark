@@ -48,7 +48,7 @@ serve(async(req)=>{
       try{
         // Recheck consent immediately before the individual send.
         const {data:current,error:currentError}=await db.from("subscribers").select("id,email,unsubscribe_token,tags").eq("id",subscriber.id).eq("status","active").is("city_id",null).maybeSingle();
-        if(currentError||!current||!current.unsubscribe_token||((edition.newsletter_type||"daily")==="daily"&&!current.tags?.includes("daily-brief-opt-in"))){failed++;continue;}
+        if(currentError||!current||!current.email||!current.unsubscribe_token||((edition.newsletter_type||"daily")==="daily"&&!current.tags?.includes("daily-brief-opt-in"))){failed++;continue;}
         const unsub=url+"/functions/v1/unsubscribe?token="+encodeURIComponent(current.unsubscribe_token);
         // Keep original article links (no new recipient-linked pixels or URL rewriting).
         // Existing rendered sponsor links may already have newsletter-level attribution.

@@ -73,13 +73,14 @@ serve(async (req: Request) => {
     console.log(`[Weekend Guide] Looking for events from ${fridayStr} to ${sundayStr}`);
 
     // Check for existing weekend newsletter this week
-    const { data: existingNewsletter } = await supabase
+    const { data: existingNewsletter, error: existingError } = await supabase
       .from("newsletters")
       .select("id, status, sent_at, newsletter_type")
       .eq("city_id","default")
       .eq("edition_date",fridayStr)
       .maybeSingle();
 
+    if(existingError)throw existingError;
     if(existingNewsletter){
       if(existingNewsletter.newsletter_type!=="weekend")return new Response(JSON.stringify({status:"blocked",reason:"daily_edition_occupies_date"}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
       if(sendNow&&!force&&existingNewsletter.status==="ready"&&!existingNewsletter.sent_at){

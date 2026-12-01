@@ -247,13 +247,14 @@ serve(async (req) => {
     console.log(`📅 Checking for existing newsletter for ${editionDate}...`);
 
     // Check if newsletter already exists for today
-    const { data: existingNewsletter } = await supabase
+    const { data: existingNewsletter, error: existingError } = await supabase
       .from("newsletters")
       .select("id, status, subject, story_count, story_ids, newsletter_type")
       .eq("city_id", cityId)
       .eq("edition_date", editionDate)
       .maybeSingle();
 
+    if (existingError) throw existingError;
     if (existingNewsletter) {
       // The current database has a global date constraint. Protect a weekend
       // edition and any attempted delivery, even when force=true is requested.
@@ -267,13 +268,12 @@ serve(async (req) => {
       return new Response(JSON.stringify({newsletter_id:existingNewsletter.id,status:existingNewsletter.status,already_exists:true,subject:existingNewsletter.subject,edition_date:editionDate,existing_story_count:existingNewsletter.story_count}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
     }
 
-    // SAME-DAY REPEAT PROTECTION: Track stories already used in today's newsletter 
-    // This prevents duplicates when force=true is run multiple times in one day
-    let todayStampedIds: string[] = [];
-    if (existingNewsletter?.story_ids) {
-      todayStampedIds = existingNewsletter.story_ids;
-      console.log(`📋 Same-day protection: excluding ${todayStampedIds.length} stories from deleted newsletter`);
+    // Reserve Friday for the existing weekly product until the edition-key
+    // migration permits both newsletter types on the same local date.
+    if (new Date(editionDate+"T12:00:00Z").getUTCDay()===5) {
+      return new Response(JSON.stringify({success:true,status:"skipped",reason:"friday_reserved_for_weekend_edition"}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
     }
+    const todayStampedIds: string[] = [];
 
     // Include stories from the last 72 hours OR use created_at as fallback
     // Extended window ensures we always have content for newsletters
