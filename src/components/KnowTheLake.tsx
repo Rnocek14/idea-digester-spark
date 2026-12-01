@@ -1,3 +1,4 @@
+import { trackStoryEvent } from "@/lib/trackStoryEvent";
 import { useEffect, useState } from "react";
 import { Compass, Check, X, Share2 } from "lucide-react";
 import { publicShareUrl, shareBrief } from "@/lib/shareBrief";
@@ -23,6 +24,7 @@ function LakeQuestionCard({ date }: { date: string }) {
   const choose = (index:number) => {
     if (!ready || answer !== null) return;
     setAnswer(index);
+    void trackStoryEvent({pillar:"community",eventType:"homepage_click",entityType:"community_question",slug:question.id,metadata:{question_date:date}});
     try { window.localStorage.setItem(key,String(index)); } catch { /* usable without persistence */ }
   };
   return (

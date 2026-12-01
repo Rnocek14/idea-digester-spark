@@ -1,241 +1,43 @@
-import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import {useQuery} from "@tanstack/react-query";
+import {supabase} from "@/integrations/supabase/client";
+import {Card} from "@/components/ui/card";
+import {readingMetrics} from "@/lib/audienceMetrics";
 
-type PillarRow = {
-  pillar: string;
-  impressions: number;
-  homepage_clicks: number;
-  detail_views: number;
-  newsletter_clicks: number;
-  unique_sessions: number;
-  ctr_pct: number | null;
-};
-
-type SessionAggregate = {
-  totalSessions: number;
-  returningSessions: number;
-  returningPct: number;
-};
-
-type HumanBotAggregate = {
-  total: number;
-  humans: number;
-  bots: number;
-  humanPct: number;
-};
-
-const PILLAR_ORDER = ["news", "business", "history", "events", "schools", "community", "civic", "other"];
-const PILLAR_COLOR: Record<string, string> = {
-  news: "bg-slate-100 text-slate-800",
-  business: "bg-emerald-100 text-emerald-800",
-  history: "bg-amber-100 text-amber-800",
-  events: "bg-indigo-100 text-indigo-800",
-  schools: "bg-rose-100 text-rose-800",
-  community: "bg-sky-100 text-sky-800",
-  civic: "bg-stone-200 text-stone-800",
-  other: "bg-slate-100 text-slate-600",
-};
-
-export default function ContentAnalytics() {
-  const [pillars, setPillars] = useState<PillarRow[]>([]);
-  const [returning, setReturning] = useState<SessionAggregate | null>(null);
-  const [humanBot, setHumanBot] = useState<HumanBotAggregate | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    (async () => {
-      const [{ data: rows }, { data: sessions }] = await Promise.all([
-        supabase.from("content_pillar_metrics_7d").select("*"),
-        supabase
-          .from("story_events")
-          .select("session_id, occurred_at, path")
-          .gte("occurred_at", new Date(Date.now() - 7 * 86_400_000).toISOString())
-          .not("session_id", "is", null)
-          .limit(10_000),
-      ]);
-
-      const sorted = ((rows as PillarRow[]) || []).sort(
-        (a, b) => PILLAR_ORDER.indexOf(a.pillar) - PILLAR_ORDER.indexOf(b.pillar),
-      );
-      setPillars(sorted);
-
-      if (sessions?.length) {
-        // ---- Returning-visitor calc ----
-        const byDay = new Map<string, Set<string>>();
-        const bySession = new Map<
-          string,
-          { events: number; paths: Set<string>; first: number; last: number }
-        >();
-        for (const r of sessions as { session_id: string; occurred_at: string; path: string | null }[]) {
-          const day = r.occurred_at.slice(0, 10);
-          if (!byDay.has(day)) byDay.set(day, new Set());
-          byDay.get(day)!.add(r.session_id);
-
-          const ts = new Date(r.occurred_at).getTime();
-          const s = bySession.get(r.session_id);
-          if (s) {
-            s.events += 1;
-            if (r.path) s.paths.add(r.path);
-            if (ts < s.first) s.first = ts;
-            if (ts > s.last) s.last = ts;
-          } else {
-            bySession.set(r.session_id, {
-              events: 1,
-              paths: new Set(r.path ? [r.path] : []),
-              first: ts,
-              last: ts,
-            });
-          }
-        }
-        const sessionDayCount = new Map<string, number>();
-        for (const [, set] of byDay) {
-          for (const sid of set) sessionDayCount.set(sid, (sessionDayCount.get(sid) ?? 0) + 1);
-        }
-        const total = sessionDayCount.size;
-        let ret = 0;
-        sessionDayCount.forEach((days) => { if (days >= 2) ret += 1; });
-        setReturning({
-          totalSessions: total,
-          returningSessions: ret,
-          returningPct: total === 0 ? 0 : Math.round((100 * ret) / total),
-        });
-
-        // ---- Human vs bot heuristic ----
-        // Human = 2+ events, OR 2+ distinct paths, OR 15+ sec on site.
-        // Bots overwhelmingly hit one URL once and leave immediately.
-        let humans = 0;
-        bySession.forEach((s) => {
-          const durSec = (s.last - s.first) / 1000;
-          if (s.events >= 2 || s.paths.size >= 2 || durSec >= 15) humans += 1;
-        });
-        const totalSess = bySession.size;
-        setHumanBot({
-          total: totalSess,
-          humans,
-          bots: totalSess - humans,
-          humanPct: totalSess === 0 ? 0 : Math.round((100 * humans) / totalSess),
-        });
-      } else {
-        setReturning({ totalSessions: 0, returningSessions: 0, returningPct: 0 });
-        setHumanBot({ total: 0, humans: 0, bots: 0, humanPct: 0 });
-      }
-      setLoading(false);
-    })();
-  }, []);
-
-  return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-800">Content analytics</h1>
-        <p className="text-sm text-slate-600 mt-1">
-          Last 7 days. Tracks which content pillars Lake Geneva readers actually
-          respond to. Goal: figure out what creates habitual readership before
-          building more infrastructure.
-        </p>
-      </div>
-
-      <Card className="p-5">
-        <div className="flex items-baseline justify-between mb-1">
-          <h2 className="text-sm uppercase tracking-wider text-slate-500">Returning visitor rate (7d)</h2>
-          {returning && (
-            <span className="text-xs text-slate-500">
-              {returning.returningSessions} of {returning.totalSessions} sessions returned on 2+ days
-            </span>
-          )}
-        </div>
-        <div className="text-4xl font-semibold text-slate-900 tabular-nums">
-          {loading ? "…" : `${returning?.returningPct ?? 0}%`}
-        </div>
-        <p className="text-xs text-slate-500 mt-2">
-          North-star metric for the new history + business engines.
-        </p>
-      </Card>
-
-      <Card className="p-5">
-        <div className="flex items-baseline justify-between mb-1">
-          <h2 className="text-sm uppercase tracking-wider text-slate-500">Real humans vs bots (7d)</h2>
-          {humanBot && (
-            <span className="text-xs text-slate-500">
-              {humanBot.humans} humans · {humanBot.bots} bots · {humanBot.total} total sessions
-            </span>
-          )}
-        </div>
-        <div className="flex items-baseline gap-3">
-          <div className="text-4xl font-semibold text-slate-900 tabular-nums">
-            {loading ? "…" : humanBot?.humans ?? 0}
-          </div>
-          <div className="text-sm text-slate-500">
-            humans ({humanBot?.humanPct ?? 0}% of sessions)
-          </div>
-        </div>
-        {humanBot && humanBot.total > 0 && (
-          <div className="mt-3 h-2 w-full rounded-full bg-slate-200 overflow-hidden">
-            <div
-              className="h-full bg-emerald-500"
-              style={{ width: `${humanBot.humanPct}%` }}
-            />
-          </div>
-        )}
-        <p className="text-xs text-slate-500 mt-3">
-          Human = 2+ events, 2+ pages, or 15+ seconds on site. The rest are
-          almost always crawlers (Google, Bing, social preview bots) sweeping
-          your sitemap. Watch this number — not raw visits.
-        </p>
-      </Card>
-
-      <Card className="p-5">
-        <h2 className="text-sm uppercase tracking-wider text-slate-500 mb-4">By content pillar (7d)</h2>
-        {loading && <p className="text-sm text-slate-500">Loading…</p>}
-        {!loading && pillars.length === 0 && (
-          <p className="text-sm text-slate-500">
-            No events yet. Browse the homepage to start collecting data.
-          </p>
-        )}
-        {pillars.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200">
-                  <th className="py-2 pr-3">Pillar</th>
-                  <th className="py-2 pr-3 text-right">Impressions</th>
-                  <th className="py-2 pr-3 text-right">Clicks</th>
-                  <th className="py-2 pr-3 text-right">CTR</th>
-                  <th className="py-2 pr-3 text-right">Detail views</th>
-                  <th className="py-2 pr-3 text-right">Newsletter</th>
-                  <th className="py-2 pr-3 text-right">Sessions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pillars.map((p) => (
-                  <tr key={p.pillar} className="border-b border-slate-100">
-                    <td className="py-2 pr-3">
-                      <Badge className={PILLAR_COLOR[p.pillar] ?? PILLAR_COLOR["other"]}>{p.pillar}</Badge>
-                    </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{p.impressions}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{p.homepage_clicks}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{p.ctr_pct == null ? "—" : `${p.ctr_pct}%`}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{p.detail_views}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{p.newsletter_clicks}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{p.unique_sessions}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-
-      <Card className="p-5 bg-slate-50 border-dashed">
-        <h2 className="text-sm font-semibold text-slate-700 mb-2">Reading the numbers</h2>
-        <ul className="text-sm text-slate-600 space-y-1 list-disc pl-5">
-          <li>If <strong>business</strong> or <strong>history</strong> CTR beats <strong>news</strong>, lean further into those engines.</li>
-          <li>Returning visitor rate is the real thesis — pageviews are vanity.</li>
-          <li>Detail views with no homepage clicks usually mean newsletter or direct traffic.</li>
-          <li>If <strong>real humans</strong> stays flat while raw visits climb, that's bot noise from sitemap crawls — ignore the spike.</li>
-        </ul>
-      </Card>
-    </div>
-  );
+export default function ContentAnalytics(){
+ const {data,isPending,isError,refetch}=useQuery({
+  queryKey:["pilot-audience-health"],staleTime:60_000,
+  queryFn:async()=>{
+   const since=new Date(Date.now()-7*86400000).toISOString();
+   const [active,newSignups,editions,events,pillars]=await Promise.all([
+    supabase.from("subscribers").select("id",{count:"exact",head:true}).is("city_id",null).eq("status","active"),
+    supabase.from("subscribers").select("id",{count:"exact",head:true}).is("city_id",null).gte("created_at",since),
+    supabase.from("newsletters").select("edition_date,newsletter_type,status,sent_at,error_message").eq("city_id","default").order("edition_date",{ascending:false}).limit(30),
+    supabase.from("story_events").select("session_id,occurred_at,path,event_type,entity_type").gte("occurred_at",since).order("occurred_at",{ascending:false}).limit(1000),
+    supabase.from("content_pillar_metrics_7d").select("*"),
+   ]);
+   const failed=[active,newSignups,editions,events,pillars].find(r=>r.error);
+   if(failed?.error)throw failed.error;
+   return {active:active.count,newSignups:newSignups.count,editions:editions.data||[],metrics:readingMetrics(events.data||[]),limited:(events.data||[]).length>=1000,pillars:pillars.data||[]};
+  },
+ });
+ const metrics=data?.metrics;
+ const lastWeekly=data?.editions.find(e=>e.newsletter_type==="weekend"&&e.status==="sent"&&e.sent_at);
+ const lastDaily=data?.editions.find(e=>e.newsletter_type==="daily"&&e.status==="sent"&&e.sent_at);
+ const recent=data?.editions[0];
+ const items=[
+  ["Active subscribers",data?.active,"Current legacy Lake Geneva email audience"],
+  ["New signup records · 7d",data?.newSignups,"Includes subsequent unsubscribes"],
+  ["Observed browsers · 7d",metrics?.browsers,"Not individual people or all traffic"],
+  ["Returning browsers · 7d",metrics?.returningPct==null?null:metrics.returningPct+"%","Activity on two or more Central Time dates"],
+  ["Browsers with completed-read events",metrics?.engaged,"Reading signal, not proof of attention"],
+  ["Daily question participants",metrics?.question,"Observed browser IDs with an answer click"],
+ ] as const;
+ return <main className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
+  <header className="flex items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold">Audience health</h1><p className="mt-1 text-sm text-slate-600">Lake Geneva pilot · measured activity and email readiness</p></div><button type="button" onClick={()=>void refetch()} className="min-h-10 rounded-md border px-3 text-sm">Refresh</button></header>
+  {isError&&<p role="alert" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm">Audience data could not be loaded. Retry rather than treating missing data as zero.</p>}
+  {data?.limited&&<p className="text-sm text-amber-800">Reading metrics are limited to the most recent 1,000 events in the seven-day window. They are not full-window totals.</p>}
+  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{items.map(([label,value,note])=><Card key={label} className="p-4"><p className="text-sm text-slate-600">{label}</p><p className="mt-2 text-3xl font-semibold tabular-nums">{isPending?"…":value??"—"}</p><p className="mt-2 text-xs text-slate-500">{note}</p></Card>)}</div>
+  <Card className="space-y-3 p-5"><h2 className="font-semibold">Newsletter readiness</h2><div className="grid gap-3 sm:grid-cols-3"><div><p className="text-xs text-slate-500">Last recorded weekly send (recent 30 editions)</p><p className="font-medium">{lastWeekly?.edition_date||"Not in recent history"}</p></div><div><p className="text-xs text-slate-500">Last recorded daily send (recent 30 editions)</p><p className="font-medium">{lastDaily?.edition_date||"Not in recent history"}</p></div><div><p className="text-xs text-slate-500">Newest edition</p><p className="font-medium">{recent?recent.edition_date+" · "+recent.status:"—"}</p></div></div><p className="text-xs text-slate-600">A sent status is not proof of inbox delivery. Daily sending requires separate opt-in and enablement.</p></Card>
+  <Card className="p-5"><h2 className="mb-3 font-semibold">Content engagement · 7 days</h2><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left text-xs text-slate-500"><th className="py-2">Pillar</th><th className="text-right">Impressions</th><th className="text-right">Clicks</th><th className="text-right">Detail views</th></tr></thead><tbody>{(data?.pillars||[]).map((row,i)=><tr key={row.pillar||i} className="border-b"><td className="py-2 capitalize">{row.pillar}</td><td className="text-right tabular-nums">{row.impressions}</td><td className="text-right tabular-nums">{row.homepage_clicks}</td><td className="text-right tabular-nums">{row.detail_views}</td></tr>)}</tbody></table></div><p className="mt-3 text-xs text-slate-500">Multiple events from one browser are possible. These are directional, unaudited signals, not advertiser billing metrics.</p></Card>
+ </main>;
 }
