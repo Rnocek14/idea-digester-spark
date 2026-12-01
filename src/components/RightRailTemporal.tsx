@@ -1,3 +1,4 @@
+import { dedupeEvents } from "@/lib/eventDedupe";
 import { useCityConfig } from "@/hooks/useCityConfig";
 import { addCalendarDays, briefDate, isPublishableLocalEvent, planBucket, weekendBounds } from "@/lib/briefEditorial";
 import { useQuery } from "@tanstack/react-query";
@@ -28,12 +29,12 @@ export default function RightRailTemporal({ fallback = null }: { fallback?: Reac
       const { data, error } = await supabase
         .from("content_queue")
         .select(
-          "id, title, summary, category, event_date, event_time, performer, original_url, image_url, geo_tier, geo_label, metadata",
+          "id, title, summary, category, event_date, event_time, performer, original_url, image_url, geo_tier, geo_label, metadata, content, source:sources(name)",
         )
         .eq("city_id", cityId)
         .gte("geo_tier", 1)
         .lte("geo_tier", 2)
-        .in("status", ["approved", "auto_published", "published"])
+        .in("status", ["auto_published", "published"])
         .in("safety_level", ["safe", "soft_sensitive"])
         .gte("event_date", todayStr)
         .lte("event_date", horizonStr)
@@ -41,7 +42,7 @@ export default function RightRailTemporal({ fallback = null }: { fallback?: Reac
         .order("event_time", { ascending: true, nullsFirst: false })
         .limit(100);
       if (error) throw error;
-      return ((data || []) as EventRow[]).filter((event) => isPublishableLocalEvent(event, cityId));
+      return dedupeEvents(((data || []) as EventRow[]).filter((event) => isPublishableLocalEvent(event, cityId)));
     },
     staleTime: 5 * 60 * 1000,
   });
@@ -58,19 +59,19 @@ export default function RightRailTemporal({ fallback = null }: { fallback?: Reac
       const { data, error } = await supabase
         .from("content_queue")
         .select(
-          "id, title, summary, category, event_date, event_time, performer, original_url, image_url, geo_tier, geo_label, metadata",
+          "id, title, summary, category, event_date, event_time, performer, original_url, image_url, geo_tier, geo_label, metadata, content, source:sources(name)",
         )
         .eq("city_id", cityId)
         .gte("geo_tier", 1)
         .lte("geo_tier", 2)
-        .in("status", ["approved", "auto_published", "published"])
+        .in("status", ["auto_published", "published"])
         .in("safety_level", ["safe", "soft_sensitive"])
         .gte("event_date", todayStr)
         .order("event_date", { ascending: true })
         .order("event_time", { ascending: true, nullsFirst: false })
         .limit(30);
       if (error) throw error;
-      return ((data || []) as EventRow[]).filter((event) => isPublishableLocalEvent(event, cityId));
+      return dedupeEvents(((data || []) as EventRow[]).filter((event) => isPublishableLocalEvent(event, cityId)));
     },
     staleTime: 5 * 60 * 1000,
   });

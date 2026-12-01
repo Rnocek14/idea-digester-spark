@@ -63,3 +63,12 @@ describe("incident listing status", () => {
     expect(incidentListingState([{ status: "monitoring" }], false, 1000, 1100)).toBe("monitoring");
   });
 });
+
+describe("source calendar evidence", () => {
+  it("excludes a holiday event moved to a wrong date by the recurring parser", () => {
+    expect(isPublishableLocalEvent({ title: "Thanksgiving Brunch Feast", event_date: "2026-12-03", content: "11/26/2026 to 11/26/2026 - Thanksgiving Feast" }, "default")).toBe(false);
+  });
+  it("does not classify an unrelated broadcast as a local event", () => {
+    expect(isPublishableLocalEvent({ title: "Hear the Metropolitan Opera on WPR Music", event_date: "2026-12-05", metadata: { source_name: "Wisconsin Public Radio" } }, "default")).toBe(false);
+  });
+});

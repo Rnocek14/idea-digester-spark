@@ -1,11 +1,10 @@
 import { useCityConfig } from "@/hooks/useCityConfig";
 import { briefDate, calendarWeekday, isPublishableLocalEvent } from "@/lib/briefEditorial";
-import { eventTitleKey } from "@/lib/eventDedupe";
+import { dedupeEvents } from "@/lib/eventDedupe";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Json } from "@/integrations/supabase/types";
-import { getCityId, maybeCity, runCityScoped } from "@/lib/cityId";
 
 interface HappeningEvent {
   id: string;
@@ -138,49 +137,25 @@ export default function HappeningTodayWidget({ enabled = true }: HappeningTodayW
   const { data: events = [], isLoading } = useQuery({
     queryKey: ["happening-today", cityId, todayStr],
     queryFn: async () => {
-      const { data, error } = await runCityScoped((scoped) =>
-        maybeCity(supabase
+      const { data, error } = await supabase
         .from("content_queue")
-        .select("id, title, event_date, event_time, category, original_url, metadata"), scoped)
+        .select("id, title, event_date, event_time, category, original_url, metadata, content, source:sources(name)")
+        .eq("city_id", cityId)
         .in("status", ["published", "auto_published"])
         .in("safety_level", ["safe", "soft_sensitive"])
         .eq("event_date", todayStr!)
         .gte("geo_tier", 1)
         .lte("geo_tier", 2)
         .order("event_time", { ascending: true, nullsFirst: false })
-        .limit(12)
-      );
+        .limit(60);
       
       if (error) throw error;
       
-      // Filter out pure entertainment and dedupe by venue and by performer/title
-      const seenVenue = new Set<string>();
-      const seenTitle = new Set<string>();
-      return (data || [])
-        .filter((event: HappeningEvent) => {
-          if (!isPublishableLocalEvent(event, cityId)) return false;
-          // Exclude pure nightlife (trivia/karaoke-only events)
-          if (isNightlifeOnly(event.metadata)) return false;
-
-          // Exclude events whose title names a different weekday (bad data)
-          if (mentionsWrongWeekday(event.title, todayDow)) return false;
-
-          // Dedupe by venue to avoid "Live at X" and "Trivia at X" both showing
-          const venue = extractVenue(event).toLowerCase();
-          if (venue && seenVenue.has(venue)) return false;
-
-          // Dedupe by performer/short-title so the same act doesn't appear twice
-          // (e.g. a venue-feed entry + a generic "Live Music" entry for the same performer)
-          const performer = (getMetaField(event.metadata, 'performer') || '').toLowerCase().trim();
-          const normalizedTitleKey = performer ? eventTitleKey(performer) : eventTitleKey(event.title);
-          if (normalizedTitleKey && seenTitle.has(normalizedTitleKey)) return false;
-
-          if (venue) seenVenue.add(venue);
-          if (normalizedTitleKey) seenTitle.add(normalizedTitleKey);
-
-          return true;
-        })
-        .slice(0, 8) as HappeningEvent[];
+      return dedupeEvents((data || []).filter(event =>
+        isPublishableLocalEvent(event, cityId) &&
+        !isNightlifeOnly(event.metadata) &&
+        !mentionsWrongWeekday(event.title, todayDow)
+      )).slice(0, 8) as HappeningEvent[];
     },
     staleTime: 60000,
     enabled,

@@ -1,3 +1,4 @@
+import { dedupeEvents } from "@/lib/eventDedupe";
 import { useCityConfig } from "@/hooks/useCityConfig";
 import { addCalendarDays, briefDate, isPublishableLocalEvent } from "@/lib/briefEditorial";
 import { useQuery } from "@tanstack/react-query";
@@ -27,7 +28,7 @@ export default function EditorialLaterRail() {
       const { data, error } = await supabase
         .from("content_queue")
         .select(
-          "id, title, summary, category, event_date, event_time, image_url, geo_tier, geo_label, original_url, featured_rank, editorial_pick_reason, featured_in_later",
+          "id, title, summary, category, event_date, event_time, image_url, geo_tier, geo_label, original_url, featured_rank, editorial_pick_reason, featured_in_later, metadata, content, source:sources(name)",
         )
         .eq("city_id", cityId)
         .eq("featured_in_later", true)
@@ -36,12 +37,12 @@ export default function EditorialLaterRail() {
         .in("safety_level", ["safe", "soft_sensitive"])
         .gte("geo_tier", 1)
         .lte("geo_tier", 2)
-        .in("status", ["approved", "auto_published", "published"])
+        .in("status", ["auto_published", "published"])
         .order("featured_rank", { ascending: true, nullsFirst: false })
         .order("event_date", { ascending: true })
         .limit(15);
       if (error) throw error;
-      return ((data || []) as Pick[]).filter((event) => isPublishableLocalEvent(event, cityId)).slice(0, 3);
+      return dedupeEvents(((data || []) as Pick[]).filter((event) => isPublishableLocalEvent(event, cityId)));
     },
     staleTime: 5 * 60 * 1000,
   });
@@ -55,10 +56,10 @@ export default function EditorialLaterRail() {
       const { data, error } = await supabase
         .from("content_queue")
         .select(
-          "id, title, summary, category, event_date, event_time, image_url, geo_tier, geo_label, original_url",
+          "id, title, summary, category, event_date, event_time, image_url, geo_tier, geo_label, original_url, metadata, content, source:sources(name)",
         )
         .eq("city_id", cityId)
-        .in("status", ["approved", "auto_published", "published"])
+        .in("status", ["auto_published", "published"])
         .in("safety_level", ["safe", "soft_sensitive"])
         .gte("geo_tier", 1)
         .lte("geo_tier", 2)
@@ -69,12 +70,12 @@ export default function EditorialLaterRail() {
         .order("event_date", { ascending: true })
         .limit(15);
       if (error) throw error;
-      return ((data || []) as Pick[]).filter((event) => isPublishableLocalEvent(event, cityId)).slice(0, 3);
+      return dedupeEvents(((data || []) as Pick[]).filter((event) => isPublishableLocalEvent(event, cityId)));
     },
     staleTime: 5 * 60 * 1000,
   });
 
-  const picks: Pick[] = [...featured, ...fallback.filter((event) => !featured.some((pick) => pick.id === event.id))].slice(0, 3);
+  const picks: Pick[] = dedupeEvents([...featured, ...fallback]).slice(0, 3);
   const isCurated = featured.length > 0;
 
   if (isLoading) return null;

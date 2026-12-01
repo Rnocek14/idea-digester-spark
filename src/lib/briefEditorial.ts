@@ -1,3 +1,4 @@
+import { sourceEventDate, explicitEventDate } from "../../supabase/functions/_shared/eventDates";
 /**
  * A conservative, Lake Geneva-specific editorial guard for the public brief.
  * Ingestion remains the authority; this catches obvious false-local rows already
@@ -62,24 +63,25 @@ export function planBucket(date: string, today: string): PlanBucket | null {
   return "later";
 }
 
-const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-const EXPLICIT_DATE = /\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d{2})\s*$/i;
-
-/** A conflicting explicit date needs editorial review, not a calendar listing. */
+/** A conflicting explicit source date needs review, not a calendar listing. */
 export function isPublishableLocalEvent(
-  event: { title: string; event_date: string | null; metadata?: unknown },
+  event: { title: string; event_date: string | null; metadata?: unknown; content?: string | null; original_url?: string | null; source?: { name?: string | null } | null },
   cityId: string,
 ): boolean {
   if (!event.event_date || /^\s*(?:cancelled|canceled)\s*[:–—-]/i.test(event.title)) return false;
   const metadata = event.metadata && typeof event.metadata === "object" && !Array.isArray(event.metadata)
     ? event.metadata as Record<string, unknown> : {};
   const localVenue = ["venue", "location"].some(key => typeof metadata[key] === "string" && LOCAL.test(metadata[key] as string));
-  if (cityId === "default" && !localVenue && !isLakeGenevaEditorialItem(event.title)) return false;
-  const match = EXPLICIT_DATE.exec(event.title);
-  if (!match) return true;
-  const month = MONTHS.indexOf(match[1]!.toLowerCase()) + 1;
-  const statedDate = [match[3]!, String(month).padStart(2, "0"), String(Number(match[2])).padStart(2, "0")].join("-");
-  return statedDate === event.event_date;
+  const sourceName = event.source?.name || (typeof metadata.source_name === "string" ? metadata.source_name : "");
+  // Use original source evidence, not a generated summary or a broad regional
+  // feed's name, to justify a regional broadcaster's calendar item.
+  if (cityId === "default" && !localVenue && !isLakeGenevaEditorialItem(event.title, sourceName, event.content || "")) return false;
+  if (cityId === "default" && /\bwest allis\b/i.test(event.title) && !LOCAL.test(event.title) && !localVenue) return false;
+  const declared = typeof metadata.original_event_date === "string" ? explicitEventDate(metadata.original_event_date) : null;
+  const original = sourceEventDate(event.title, event.content || "");
+  if (declared && declared !== event.event_date) return false;
+  if (original && original !== event.event_date) return false;
+  return true;
 }
 
 export type IncidentListingState = "checking" | "unavailable" | "active" | "monitoring" | "none";

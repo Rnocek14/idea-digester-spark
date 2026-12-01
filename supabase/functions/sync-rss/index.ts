@@ -1,3 +1,4 @@
+import { sourceEventDate, explicitEventDate, nextRecurringEventDate } from "../_shared/eventDates.ts";
 import { aiFetch } from "../_shared/ai.ts";
 import { lakeGenevaLocality } from "../_shared/lakeGenevaLocality.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
@@ -290,46 +291,15 @@ function getNextDayOfWeek(dayOfWeek: number): Date {
   return nextDate;
 }
 
-// Parse event date from title/content patterns (recurring weekly events, specific dates)
+// Prefer dates from the organizer over recurrence language.
 function parseEventDate(title: string, content?: string): Date | null {
-  const text = `${title} ${content || ''}`.toLowerCase();
-  
-  // Check for day-of-week patterns (recurring events)
-  const dayPatterns: { pattern: RegExp; day: number }[] = [
-    { pattern: /\b(every\s+)?sunday/i, day: 0 },
-    { pattern: /\b(every\s+)?monday/i, day: 1 },
-    { pattern: /\b(every\s+)?tuesday/i, day: 2 },
-    { pattern: /\b(every\s+)?wednesday/i, day: 3 },
-    { pattern: /\b(every\s+)?thursday/i, day: 4 },
-    { pattern: /\b(every\s+)?friday/i, day: 5 },
-    { pattern: /\b(every\s+)?saturday/i, day: 6 },
-  ];
-  
-  for (const { pattern, day } of dayPatterns) {
-    if (pattern.test(text)) {
-      return getNextDayOfWeek(day);
-    }
-  }
-  
-  // Check for specific date patterns like "December 7, 2025" or "12/7/2025"
-  const specificDateMatch = text.match(/([a-z]+)\s+(\d{1,2}),?\s+(\d{4})/i);
-  if (specificDateMatch) {
-    const parsed = new Date(`${specificDateMatch[1]} ${specificDateMatch[2]}, ${specificDateMatch[3]}`);
-    if (!isNaN(parsed.getTime())) {
-      return parsed;
-    }
-  }
-  
-  // Check for MM/DD/YYYY or M/D/YYYY
-  const slashDateMatch = text.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-  if (slashDateMatch) {
-    const parsed = new Date(`${slashDateMatch[1]}/${slashDateMatch[2]}/${slashDateMatch[3]}`);
-    if (!isNaN(parsed.getTime())) {
-      return parsed;
-    }
-  }
-  
-  return null;
+  const stated = sourceEventDate(title, content || "") || explicitEventDate(content || "");
+  if (stated) return new Date(stated + "T00:00:00Z");
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+  const recurring = nextRecurringEventDate(title, content || "", today);
+  return recurring ? new Date(recurring + "T00:00:00Z") : null;
 }
 
 // Extract performer name from event title/content
@@ -1063,7 +1033,7 @@ function decideStatusForStory(
   
   // 5. EXPIRED EVENT — suppress
   if (category === "events" && eventDate) {
-    const today = new Date().toISOString().split('T')[0];
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
     if (eventDate < today) {
       console.log(`⏰ Past event suppressed: event_date=${eventDate}`);
       return { status: "expired", holdReason: "past_event", decisionPath: "expired_event" };
@@ -2193,6 +2163,7 @@ When in doubt between safe and soft_sensitive, choose safe. When in doubt betwee
                 locality_reason: verifiedLocality?.reason ?? "legacy_other_edition",
                 original_published_at: pubDate,
                 raw_event_date: pubDate,
+                original_event_date: sourceEventDate(title, rawContent),
                 event_date: eventDate,
                 location_tags: source.metadata?.location_tags || ["Lake Geneva"],
                 ai_model: "gpt-4o-mini",
