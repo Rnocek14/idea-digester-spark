@@ -34,6 +34,7 @@ const ROUTES = process.argv[2]
   : [
       '/', '/today', '/events', '/incidents', '/eats', '/nightlife', '/jobs', '/deals',
       '/directory', '/cities', '/about', '/guides',
+      '/community/local-love', '/community/voices', '/submit',
       '/guides/lake-geneva-public-access-guide',
       '/guides/things-to-do-lake-geneva',
       '/guides/yerkes-observatory',
@@ -173,6 +174,30 @@ async function main() {
           }, { timeout: 15000 })
           await page.waitForTimeout(350)
           if (await page.getByText("This page didn't load", { exact: false }).count()) throw new Error('Application error boundary rendered')
+          // Interaction smoke checks, not just SSR/layout inspection.
+          // These only change browser-local state and never write production data.
+          if (route === '/') {
+            const question = page.locator('#know-the-lake')
+            await question.waitFor({ state: 'visible', timeout: 15000 })
+            const choices = question.getByRole('button')
+            if (await choices.count() !== 3) throw new Error('Expected three daily question choices')
+            await choices.first().click()
+            await question.getByRole('status').waitFor({ state: 'visible' })
+            if (await choices.first().getAttribute('aria-pressed') !== 'true') throw new Error('Question did not record the selected choice')
+            await page.reload({ waitUntil: 'domcontentloaded' })
+            await question.getByRole('status').waitFor({ state: 'visible', timeout: 15000 })
+            if (await choices.first().getAttribute('aria-pressed') !== 'true') throw new Error('Question answer did not survive reload')
+            console.log(`[${vp.name}] daily question answer and persistence: passed`)
+          }
+          if (route === '/events') {
+            const weekend = page.getByRole('button', { name: 'This weekend', exact: true })
+            const all = page.getByRole('button', { name: 'All dates', exact: true })
+            await weekend.click()
+            await page.waitForFunction(() => [...document.querySelectorAll('button')].some(el => el.textContent.trim() === 'This weekend' && el.getAttribute('aria-pressed') === 'true'))
+            await all.click()
+            await page.waitForFunction(() => [...document.querySelectorAll('button')].some(el => el.textContent.trim() === 'All dates' && el.getAttribute('aria-pressed') === 'true'))
+            console.log(`[${vp.name}] date filter interaction: passed`)
+          }
           const result = await page.evaluate(`(${AUDIT_FN})()`)
           const bad = result.pageScrollsSideways || result.offenders.length > 0
           const flag = bad ? 'FAIL' : 'ok  '
