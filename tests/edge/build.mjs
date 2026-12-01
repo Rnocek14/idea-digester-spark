@@ -32,6 +32,7 @@ const TARGETS = [
   "sync-511-traffic",
   "generate-weekly-recap",
   "generate-daily-brief",
+  "send-newsletter",
   "path-register",
 ];
 
