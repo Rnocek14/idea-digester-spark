@@ -1,7 +1,7 @@
 import { test,beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { installDeno,createMockSupabase,makeRequest,TEST_ENV,importBundle,type QueryCall } from "./harness.ts";
-import { scheduleOptions } from "../../supabase/functions/_shared/briefScheduler.ts";
+import { scheduleOptions } from "../../supabase/functions/_shared/briefScheduleOptions.ts";
 const deno=installDeno(TEST_ENV);
 let allowed=false;let calls:QueryCall[]=[];
 (globalThis as Record<string,unknown>).__createMockSupabase=()=>createMockSupabase(q=>{

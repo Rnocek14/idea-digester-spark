@@ -140,18 +140,16 @@ jobs:
           echo "secrets api: $code"
           if [ "$code" -ge 400 ]; then head -c 500 /tmp/sec.json; exit 1; fi
 
-      - name: Restore scoped Brief schema and schedule commands
+      - name: Prepare scoped Brief schema
         run: |
           set -e
-          for file in docs/brief-release-prepare.sql docs/brief-release-activate.sql; do
-            jq -Rs '{query: .}' "$file" > /tmp/brief-release-query.json
-            code=$(curl -sS -o /tmp/brief-release-response.json -w "%{http_code}" \
-              -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
-              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
-              -H "Content-Type: application/json" --data @/tmp/brief-release-query.json)
-            echo "$file -> $code"
-            [ "$code" -ge 200 ] && [ "$code" -lt 300 ]
-          done
+          jq -Rs '{query: .}' docs/brief-release-prepare.sql > /tmp/brief-release-query.json
+          code=$(curl -sS -o /tmp/brief-release-response.json -w "%{http_code}" \
+            -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            -H "Content-Type: application/json" --data @/tmp/brief-release-query.json)
+          echo "Brief schema -> $code"
+          [ "$code" -ge 200 ] && [ "$code" -lt 300 ]
 
       # ---------------------------------------------------------------
       # 2. Edge functions: deploy EVERYTHING under supabase/functions/.
@@ -207,3 +205,7 @@ jobs:
             exit 1
           fi
           echo "All probes passed — production now matches the repo."
+
+      - name: Scheduler handoff
+        run: |
+          echo "::notice::Do not activate scheduler commands until authorized and unauthorized no-write probes pass. Follow docs/brief-release-runbook.md."
