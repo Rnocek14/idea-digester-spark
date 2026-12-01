@@ -25,6 +25,10 @@ describe("Lake Geneva editorial safeguards", () => {
     expect(isPublishableLocalEvent({ title: "Canceled: Holiday concert", event_date: "2026-12-09" }, "default")).toBe(false);
     expect(isPublishableLocalEvent({ title: "Christmas in New York with Frank D'Ambrosio", event_date: "2026-12-02" }, "default")).toBe(true);
   });
+  it("keeps a themed event when a local venue is identified", () => {
+    expect(isPublishableLocalEvent({ title: "Chicago tribute concert", event_date: "2026-12-05", metadata: { venue: "PIER 290" } }, "default")).toBe(true);
+    expect(isPublishableLocalEvent({ title: "Chicago concert", event_date: "2026-12-05" }, "default")).toBe(false);
+  });
   it("does not apply Lake Geneva geographic filters to other cities", () => {
     expect(isPublishableLocalEvent({ title: "Madison holiday market", event_date: "2026-12-05" }, "madison")).toBe(true);
   });

@@ -149,13 +149,14 @@ const AUDIT_FN = `() => {
 }`
 
 async function main() {
-  const shell = readFileSync(join(DIST, 'index.html'))
+  const externalBase = process.env.AUDIT_BASE_URL?.replace(/\/$/, '')
   const { chromium } = await import('playwright')
   const browser = await chromium.launch({
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
     ...(process.env.PLAYWRIGHT_CHROMIUM_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } : {}),
   })
-  const server = await serveDist(shell)
+  const server = externalBase ? null : await serveDist(readFileSync(join(DIST, 'index.html')))
+  const base = externalBase || `http://127.0.0.1:${server.address().port}`
 
   const failures = []
   try {
@@ -164,12 +165,14 @@ async function main() {
       page.setDefaultTimeout(20000)
       for (const route of ROUTES) {
         try {
-          await page.goto(`http://127.0.0.1:${server.address().port}${route}`, { waitUntil: 'domcontentloaded' })
+          const response = await page.goto(base + route, { waitUntil: 'domcontentloaded' })
+          if (!response?.ok()) throw new Error('HTTP ' + (response?.status() ?? 'no response'))
           await page.waitForFunction(() => {
-            const r = document.getElementById('root')
-            return r && r.children.length > 0 && !r.querySelector('.animate-spin')
-          }, { timeout: 3500 }).catch(() => {})
-          await page.waitForTimeout(300)
+            const body = document.body
+            return body && (body.querySelector('main') || body.querySelector('h1')) && body.innerText.trim().length > 100
+          }, { timeout: 15000 })
+          await page.waitForTimeout(350)
+          if (await page.getByText("This page didn't load", { exact: false }).count()) throw new Error('Application error boundary rendered')
           const result = await page.evaluate(`(${AUDIT_FN})()`)
           const bad = result.pageScrollsSideways || result.offenders.length > 0
           const flag = bad ? 'FAIL' : 'ok  '
@@ -182,12 +185,13 @@ async function main() {
           if (bad) failures.push({ vp: vp.name, route, result })
         } catch (e) {
           console.log(`[${vp.name}] ERROR ${route}: ${e.message.split('\n')[0]}`)
+          failures.push({ vp: vp.name, route, error: e.message })
         }
       }
       await page.close()
     }
   } finally {
-    server.close()
+    server?.close()
     await browser.close()
   }
   console.log(`\n${failures.length} route/viewport combinations with layout failures`)

@@ -2,7 +2,6 @@ import { briefDate, isLakeGenevaEditorialItem, isPublishableLocalEvent } from "@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { isAllowedStoryImage } from "@/lib/imagePolicy";
-import { runCityScoped } from "@/lib/cityId";
 import { useCityConfig } from "@/hooks/useCityConfig";
 
 // Shared local-feed ranking. Extracted from LakeGenevaV2 so the homepage and
@@ -100,7 +99,7 @@ export const useLocalFeed = () => {
         return data
           .filter((story: any) => {
             // Prevent obviously misclassified regional stories from flooding the local edition.
-            if (cityId === "default" && !isLakeGenevaEditorialItem(story.title || "", story.source?.name || "", story.summary || "")) return false;
+            if (!story.event_date && cityId === "default" && !isLakeGenevaEditorialItem(story.title || "", story.source?.name || "", story.summary || "")) return false;
             if (story.event_date && (story.event_date < todayStr || !isPublishableLocalEvent(story, cityId))) return false;
             const category = (story.category || '').toLowerCase();
             // Use AI-classified verticals to distinguish marquee local events
@@ -144,46 +143,34 @@ export const useLocalFeed = () => {
           });
       };
 
-      // Fetch: include geo_tier 0-2 (was 1-2). Built as a function so
-      // runCityScoped can retry it unscoped if the city_id migration hasn't
-      // landed yet — a missing column must never present as an empty town.
-      const fetchWindow = (scoped: boolean, since: string, cap: number) => {
-        let q = supabase.from("content_queue").select("*, source:sources(name)");
-        if (scoped) q = q.eq("city_id", cityId);
-        return q
+      // Reserve candidate capacity for each tier so a busy city cannot crowd
+      // the county out of its own quota. Never fall back to an unscoped city.
+      const fetchWindow = async (since: string, cap: number) => {
+        const fetchTier = (tier: 1 | 2, limit: number) => supabase
+          .from("content_queue").select("*, source:sources(name)")
+          .eq("city_id", cityId)
           .in("status", ["published", "auto_published"])
           .in("safety_level", ["safe", "soft_sensitive"])
-          // geo_tier 0 is what the ingester stamps on REGIONAL stories it could not
-          // tie to the lake ("Non-local story detected, forcing tier 0"). Including it
-          // was a launch crutch to fill the feed — and it filled the feed with
-          // Milwaukee crime wearing a Lake Geneva byline. Local means tier 1-2.
-          .gte("geo_tier", 1)
-          .lte("geo_tier", 2)
+          .eq("geo_tier", tier)
           .gte("created_at", since)
           .gte("publish_date", since)
           .lte("publish_date", now)
-          .order("geo_tier", { ascending: true })  // Tier 1 before tier 2 within the candidate window
-          .order("created_at", { ascending: false })
-          .limit(cap);
+          .order("publish_date", { ascending: false })
+          .limit(limit);
+        const [local, county] = await Promise.all([fetchTier(1, cap), fetchTier(2, 40)]);
+        if (local.error) throw local.error;
+        if (county.error) throw county.error;
+        return [...(local.data || []), ...(county.data || [])];
       };
 
-      const { data, error } = await runCityScoped((scoped) =>
-        fetchWindow(scoped, twoWeeksAgo, 80),  // Fetch more to allow filtering
-      );
+      let processed = processStories(await fetchWindow(twoWeeksAgo, 80));
 
-      if (error) throw error;
-
-      let processed = processStories(data || []);
-
-      // Thin-feed fallback: if under threshold, expand window
+      // A failed extended fetch must not erase an otherwise usable first page.
       if (processed.length < MIN_FEED_ITEMS) {
-        console.log(`[PHASE1] Thin feed (${processed.length} items), expanding to ${EXTENDED_WINDOW_DAYS}-day window`);
-        const { data: extendedData, error: extError } = await runCityScoped((scoped) =>
-          fetchWindow(scoped, threeWeeksAgo, 100),
-        );
-
-        if (!extError && extendedData) {
-          processed = processStories(extendedData);
+        try {
+          processed = processStories(await fetchWindow(threeWeeksAgo, 100));
+        } catch (error) {
+          console.warn("[Brief] Could not extend local feed window", error);
         }
       }
 

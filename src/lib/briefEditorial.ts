@@ -67,11 +67,14 @@ const EXPLICIT_DATE = /\b(january|february|march|april|may|june|july|august|sept
 
 /** A conflicting explicit date needs editorial review, not a calendar listing. */
 export function isPublishableLocalEvent(
-  event: { title: string; event_date: string | null },
+  event: { title: string; event_date: string | null; metadata?: unknown },
   cityId: string,
 ): boolean {
   if (!event.event_date || /^\s*(?:cancelled|canceled)\s*[:–—-]/i.test(event.title)) return false;
-  if (cityId === "default" && !isLakeGenevaEditorialItem(event.title)) return false;
+  const metadata = event.metadata && typeof event.metadata === "object" && !Array.isArray(event.metadata)
+    ? event.metadata as Record<string, unknown> : {};
+  const localVenue = ["venue", "location"].some(key => typeof metadata[key] === "string" && LOCAL.test(metadata[key] as string));
+  if (cityId === "default" && !localVenue && !isLakeGenevaEditorialItem(event.title)) return false;
   const match = EXPLICIT_DATE.exec(event.title);
   if (!match) return true;
   const month = MONTHS.indexOf(match[1]!.toLowerCase()) + 1;
