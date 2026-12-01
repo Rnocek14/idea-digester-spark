@@ -23,7 +23,7 @@ values
  ('default','2099-01-01','event','test-event','Event requiring review','Event requiring review.','https://lakegenevabrief.com/events/abc','{}',now()+interval '2 days',now()-interval '15 minutes');
 set role service_role;
 do $$
-declare claim jsonb; payload jsonb; attempt uuid; token uuid; status jsonb;
+declare claim jsonb; payload jsonb; attempt uuid; token uuid; delivery_summary jsonb;
 begin
  if public.brief_facebook_claim() is not null then raise exception 'Global disabled policy permitted claim'; end if;
  if public.brief_facebook_verify_worker(repeat('0',64)) or not public.brief_facebook_verify_worker(encode(extensions.digest(convert_to(repeat('a',64),'UTF8'),'sha256'),'hex')) then raise exception 'Worker secret check failed'; end if;
@@ -44,8 +44,8 @@ begin
  if public.brief_facebook_finish(attempt,token,'accepted','provider_accepted','123_456') then raise exception 'Duplicate receipt mutation'; end if;
  if (select status from public.brief_growth_campaigns where dedupe_key='test-fresh')<>'delivered' then raise exception 'Campaign not marked delivered'; end if;
  if public.brief_facebook_claim() is not null then raise exception 'Backlog or reviewed event claimed'; end if;
- status:=public.brief_facebook_status();
- if (status->>'accepted_7d')::int<>1 or position('mock-only' in status::text)>0 then raise exception 'Incorrect status or credential leak'; end if;
+ delivery_summary:=public.brief_facebook_status();
+ if (delivery_summary->>'accepted_7d')::int<>1 or position('mock-only' in delivery_summary::text)>0 then raise exception 'Incorrect status or credential leak'; end if;
 end $$;
 -- A lost worker is reconciled into uncertain; no retry and account pauses.
 insert into public.brief_facebook_attempts(campaign_id,city_id,page_id,vault_secret_id,started_at,status)
