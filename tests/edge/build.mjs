@@ -38,6 +38,7 @@ const TARGETS = [
   "path-register",
   "brief-growth-control",
   "brief-facebook-worker",
+  "brief-subscribe",
 ];
 
 const stub = (name) => resolve(here, "stubs", name);
