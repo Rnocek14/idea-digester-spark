@@ -29,6 +29,8 @@ const Advertise = () => {
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitted,setSubmitted]=useState(false);
+  const [hydrated,setHydrated]=useState(false);
+  useEffect(()=>setHydrated(true),[]);
 
   // Title is set via <PageMeta /> in the render tree.
 
@@ -64,6 +66,7 @@ const Advertise = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if(!hydrated||submitLeadMutation.isPending)return;
     setErrors({});
 
     const result = leadSchema.safeParse(formData);
@@ -204,7 +207,7 @@ const Advertise = () => {
         </div>
 
         {submitted&&<p role="status" className="mb-4 rounded border border-slate-200 bg-stone-50 p-3 text-sm">Thank you. Your inquiry has been recorded for review.</p>}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} data-ready={hydrated?"true":"false"} className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <label htmlFor="businessName" className="block text-xs font-medium text-slate-700 mb-1">
@@ -314,7 +317,7 @@ const Advertise = () => {
 
           <button
             type="submit"
-            disabled={submitLeadMutation.isPending}
+            disabled={submitLeadMutation.isPending||!hydrated}
             className="w-full rounded-full bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-50"
           >
             {submitLeadMutation.isPending ? "Submitting..." : "Submit Inquiry"}
