@@ -34,7 +34,7 @@ const ROUTES = process.argv[2]
   : [
       '/', '/today', '/events', '/incidents', '/eats', '/nightlife', '/jobs', '/deals',
       '/directory', '/cities', '/about', '/guides',
-      '/community/local-love', '/community/voices', '/submit',
+      '/community/local-love', '/community/voices', '/submit', '/advertise',
       '/guides/lake-geneva-public-access-guide',
       '/guides/things-to-do-lake-geneva',
       '/guides/yerkes-observatory',
@@ -211,6 +211,60 @@ async function main() {
         } catch (e) {
           console.log(`[${vp.name}] ERROR ${route}: ${e.message.split('\n')[0]}`)
           failures.push({ vp: vp.name, route, error: e.message })
+        }
+      }
+      // Test the two new public conversion paths with intercepted writes.
+      // No actual signup, lead, notification or test email reaches production.
+      if (new URL(base).hostname==='127.0.0.1' && process.env.BRIEF_TEST_CONVERSIONS==='1') {
+        let stage='setup'
+        const writes = []
+        try {
+          const cors = {'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'POST,OPTIONS'}
+          for (const table of ['subscribers','advertiser_leads']) {
+            await page.route('**/rest/v1/'+table+'**', async route => {
+              const req=route.request()
+              if(req.method()==='OPTIONS') return route.fulfill({status:204,headers:cors})
+              if(req.method()==='POST') {
+                writes.push({table,url:req.url(),body:req.postDataJSON(),prefer:req.headers()['prefer']||''})
+                return route.fulfill({status:201,headers:{...cors,'content-type':'application/json'},body:'null'})
+              }
+              return route.continue()
+            })
+          }
+          let notifications=0
+          await page.route('**/functions/v1/notify-on-lead',async route=>{
+            if(route.request().method()==='POST')notifications++
+            return route.fulfill({status:200,headers:{...cors,'content-type':'application/json'},body:'{"ok":true}'})
+          })
+          await page.evaluate(()=>sessionStorage.removeItem('brief-campaign-v1'))
+          stage='campaign navigation'
+          await page.goto(base+'/events?campaign=qa-local-partner',{waitUntil:'domcontentloaded'})
+          await page.getByRole('link',{name:'Get the Brief',exact:true}).first().click()
+          stage='signup hydration'
+          const signup=page.locator('#subscribe')
+          await signup.locator('form[data-ready="true"]').waitFor()
+          await signup.getByRole('textbox',{name:'Your email address'}).fill('brief-test@example.test')
+          stage='signup submission'
+          await signup.getByRole('button',{name:'Subscribe free'}).click()
+          await signup.getByText('Thanks for your request.',{exact:true}).waitFor()
+          const subscriber=writes.find(w=>w.table==='subscribers')
+          if(!subscriber||subscriber.body.source!=='campaign:qa-local-partner'||subscriber.body.email!=='brief-test@example.test')throw new Error('Signup did not preserve campaign attribution')
+          stage='advertiser form hydration'
+          await page.goto(base+'/advertise',{waitUntil:'domcontentloaded'})
+          await page.locator('form[data-ready="true"]').waitFor()
+          await page.locator('#businessName').fill('Mock business')
+          await page.locator('#contactName').fill('Mock contact')
+          await page.locator('#email').fill('brief-test@example.test')
+          stage='advertiser inquiry submission'
+          await page.getByRole('button',{name:'Submit Inquiry',exact:true}).click()
+          await page.getByText('Thank you. Your inquiry has been recorded for review.',{exact:true}).waitFor()
+          const lead=writes.find(w=>w.table==='advertiser_leads')
+          if(!lead||lead.body.source!=='advertise_page'||lead.body.status!=='new'||new URL(lead.url).searchParams.has('select')||lead.prefer.includes('return=representation'))throw new Error('Lead submission must be insert-only')
+          if(notifications!==0)throw new Error('Public lead form attempted to send a notification')
+          console.log(`[${vp.name}] mocked campaign signup and advertiser inquiry: passed`)
+        } catch(e) {
+          console.log(`[${vp.name}] ERROR growth conversion checks (${stage}; intercepted ${writes.map(w=>w.table).join(',')||'none'}): ${e.message.split('\n')[0]}`)
+          failures.push({vp:vp.name,route:'growth-conversion',error:e.message})
         }
       }
       await page.close()

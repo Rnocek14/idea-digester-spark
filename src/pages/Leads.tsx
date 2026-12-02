@@ -63,10 +63,12 @@ const Leads = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [editNotes, setEditNotes] = useState("");
+  const [adding,setAdding]=useState(false);
+  const [prospect,setProspect]=useState({business:"",contact:"",email:"",notes:""});
   const queryClient = useQueryClient();
 
   // Fetch all leads
-  const { data: leads = [], isLoading, refetch } = useQuery({
+  const { data: leads = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["leads"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -82,6 +84,17 @@ const Leads = () => {
     refetchOnWindowFocus: false,
   });
 
+  const createProspect=useMutation({
+    mutationFn:async()=>{
+      const business=prospect.business.trim(),contact=prospect.contact.trim(),email=prospect.email.trim().toLowerCase();
+      if(!business||!contact||!/^\S+@\S+\.\S+$/.test(email))throw Error("Enter a verified business contact.");
+      if(leads.some(l=>l.business_name.toLowerCase()===business.toLowerCase()&&l.email.toLowerCase()===email))throw Error("A matching lead already exists.");
+      const {error}=await supabase.from("advertiser_leads").insert({business_name:business,contact_name:contact,email,notes:prospect.notes.trim()||null,source:"manual",status:"new"});
+      if(error)throw error;
+    },
+    onSuccess:()=>{void queryClient.invalidateQueries({queryKey:["leads"]});void queryClient.invalidateQueries({queryKey:["brief-growth-desk"]});setAdding(false);setProspect({business:"",contact:"",email:"",notes:""});toast.success("Lead saved; no message sent.");},
+    onError:(error)=>toast.error(error instanceof Error?error.message:"Unable to save lead."),
+  });
   // Update lead status
   const updateStatusMutation = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: string }) => {
@@ -167,6 +180,19 @@ const Leads = () => {
         <p className="text-sm text-gray-600 mt-1">
           Manage advertiser inquiries and track your sales pipeline
         </p>
+        <Button className="mt-3" onClick={()=>setAdding(true)}>Add verified business contact</Button>
+        <Dialog open={adding} onOpenChange={setAdding}>
+          <DialogContent><DialogHeader><DialogTitle>Record a local prospect</DialogTitle></DialogHeader>
+            <form className="space-y-3" onSubmit={e=>{e.preventDefault();createProspect.mutate()}}>
+              <p className="text-sm text-slate-600">Use a verified business contact. Saving a prospect does not send outreach or subscribe anyone.</p>
+              <label className="block text-sm">Business<Input required maxLength={100} value={prospect.business} onChange={e=>setProspect({...prospect,business:e.target.value})}/></label>
+              <label className="block text-sm">Contact name<Input required maxLength={100} value={prospect.contact} onChange={e=>setProspect({...prospect,contact:e.target.value})}/></label>
+              <label className="block text-sm">Business email<Input type="email" required maxLength={254} value={prospect.email} onChange={e=>setProspect({...prospect,email:e.target.value})}/></label>
+              <label className="block text-sm">Notes<Textarea maxLength={1000} value={prospect.notes} onChange={e=>setProspect({...prospect,notes:e.target.value})}/></label>
+              <Button disabled={createProspect.isPending} type="submit">Save lead</Button>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
 
       {/* Metrics */}
@@ -277,7 +303,7 @@ const Leads = () => {
               Taking too long? Click to retry
             </button>
           </div>
-        ) : filteredLeads.length === 0 ? (
+        ) : isError ? (<div role="alert" className="p-6 text-sm">Lead records unavailable. <button className="underline" onClick={()=>void refetch()}>Retry</button></div>) : filteredLeads.length === 0 ? (
           <div className="p-8 text-center text-gray-500">
             No leads found. Adjust your filters or wait for new inquiries.
           </div>

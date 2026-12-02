@@ -1,0 +1,63 @@
+name: Growth planner database checks
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "docs/brief-growth-engine-*.sql"
+      - "docs/brief-facebook-*.sql"
+      - "docs/brief-optin-*.sql"
+      - "tests/sql/**"
+      - ".github/workflows/growth-planner.yml"
+  pull_request:
+    paths:
+      - "docs/brief-growth-engine-*.sql"
+      - "docs/brief-facebook-*.sql"
+      - "docs/brief-optin-*.sql"
+      - "tests/sql/**"
+      - ".github/workflows/growth-planner.yml"
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: growth_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: fixture
+      PGDATABASE: growth_fixture
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client if necessary
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - name: Build disposable fixture
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/sql/brief-growth-fixture.sql
+      - name: Apply scoped growth schema
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/brief-growth-engine-prepare.sql
+      - name: Exercise access, boundaries and 1000-market planning
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/sql/brief-growth-planner.sql
+      - name: Prepare mock Vault and protected social delivery schema
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/sql/brief-facebook-vault-fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/brief-facebook-delivery-prepare.sql
+      - name: Verify social delivery gates and durable receipts
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/sql/brief-facebook-delivery.sql
+      - name: Prepare consent fixture and protected signup schema
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/sql/brief-optin-fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/brief-optin-prepare.sql
+      - name: Verify subscriber consent, abuse caps and acquisition receipts
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/sql/brief-optin.sql

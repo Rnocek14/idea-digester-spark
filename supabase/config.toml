@@ -293,3 +293,15 @@ verify_jwt = false
 # Cron-invoked monthly; must run without a user JWT.
 [functions.refresh-real-estate-metrics]
 verify_jwt = false
+
+# Admin/service authorization is checked by requireAdmin inside the function.
+[functions.brief-growth-control]
+verify_jwt = false
+
+# Restricted service-role or dedicated scheduler credential; not a public API.
+[functions.brief-facebook-worker]
+verify_jwt = false
+
+# Public request/confirmation endpoint; server bot validation, rate caps and one-time proof.
+[functions.brief-subscribe]
+verify_jwt = false

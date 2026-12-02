@@ -28,53 +28,27 @@ const Advertise = () => {
     notes: "",
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitted,setSubmitted]=useState(false);
+  const [hydrated,setHydrated]=useState(false);
+  useEffect(()=>setHydrated(true),[]);
 
   // Title is set via <PageMeta /> in the render tree.
 
   const submitLeadMutation = useMutation({
     mutationFn: async (data: z.infer<typeof leadSchema>) => {
-      // 1) Insert lead and get id back
-      const { data: inserted, error } = await supabase
-        .from("advertiser_leads")
-        .insert({
-          business_name: data.businessName,
-          contact_name: data.contactName,
-          email: data.email,
-          phone: data.phone || null,
-          website: data.website || null,
-          notes: data.notes || null,
-          source: "advertise_page",
-          status: "new",
-        })
-        .select("id, created_at")
-        .single();
-
-      if (error) throw error;
-
-      // 2) Fire notification (best-effort; don't block user on failure)
-      try {
-        await supabase.functions.invoke("notify-on-lead", {
-          body: {
-            lead: {
-              id: inserted.id,
-              created_at: inserted.created_at,
-              business_name: data.businessName,
-              contact_name: data.contactName,
-              email: data.email,
-              phone: data.phone || null,
-              website: data.website || null,
-              notes: data.notes || null,
-              source: "advertise_page",
-            },
-          },
-        });
-      } catch (notifyErr) {
-        // Log, but don't surface as a form failure
-        console.error("notify-on-lead failed:", notifyErr);
-      }
+      // Public RLS permits INSERT, not reading private advertiser records.
+      const {error}=await supabase.from("advertiser_leads").insert({
+        business_name:data.businessName,contact_name:data.contactName,email:data.email,
+        phone:data.phone||null,website:data.website||null,notes:data.notes||null,
+        source:"advertise_page",status:"new",
+      });
+      if(error)throw error;
+      // Inquiries are reviewed in the admin Leads queue, not through an
+      // unauthenticated, client-controlled email notification.
     },
     onSuccess: () => {
-      toast.success("Thank you! We'll be in touch within 1 business day.");
+      setSubmitted(true);
+      toast.success("Thank you. Your inquiry has been recorded.");
       setFormData({
         businessName: "",
         contactName: "",
@@ -92,6 +66,7 @@ const Advertise = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if(!hydrated||submitLeadMutation.isPending)return;
     setErrors({});
 
     const result = leadSchema.safeParse(formData);
@@ -116,7 +91,7 @@ const Advertise = () => {
     >
       <PageMeta
         title="Advertise with Lake Geneva Brief — Sponsor Local News"
-        description="Reach engaged Lake Geneva locals and visitors. Sponsor daily local news, events, dining, and nightlife coverage trusted by the community."
+        description="Discuss a founding local partnership with Lake Geneva Brief. Clearly labeled directory and future newsletter sponsorship opportunities."
         path="/advertise"
         keywords={[
           ...LG_CORE_KEYWORDS,
@@ -141,12 +116,10 @@ const Advertise = () => {
               Advertise with Lake Geneva Brief
             </h1>
             <p className="text-base font-medium text-slate-800">
-              Reach Lake Geneva locals where they already pay attention.
+              Help build a useful local publication for the Geneva Lake community.
             </p>
             <p className="text-sm text-slate-600">
-              Lake Geneva Brief is the five-minute newsletter locals read to stay on
-              top of city hall, schools, events, and real estate. Your business can
-              be part of that daily habit.
+              Lake Geneva Brief is a local information pilot. We are building our reader audience and inviting businesses to discuss clearly labeled sponsorships. No purchase is required to submit an event or be considered for editorial coverage.
             </p>
             <div className="flex flex-wrap gap-3 text-xs text-slate-600">
               <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1">
@@ -161,36 +134,9 @@ const Advertise = () => {
             </div>
           </div>
 
-          <div className="rounded-xs border border-slate-100 bg-white p-4 shadow-xs text-xs text-slate-600">
-            <p className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Snapshot (pilot targets)
-            </p>
-            <dl className="grid grid-cols-2 gap-3">
-              <div>
-                <dt className="text-slate-500">Subscribers</dt>
-                <dd className="text-lg font-semibold text-slate-900">2,000+</dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Avg. open rate</dt>
-                <dd className="text-lg font-semibold text-slate-900">40%+</dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Audience</dt>
-                <dd className="text-sm font-semibold text-slate-900">
-                  100% local
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Primary focus</dt>
-                <dd className="text-sm font-semibold text-slate-900">
-                  Residents & small biz
-                </dd>
-              </div>
-            </dl>
-            <p className="mt-3 text-[11px] text-slate-500">
-              Pilot metrics will update as we grow. You're getting in at the
-              beginning.
-            </p>
+          <div className="max-w-sm rounded-xs border border-slate-200 bg-stone-50 p-5 text-sm text-slate-700">
+            <p className="font-semibold text-slate-900 mb-2">Founding local partnerships</p>
+            <p>We are early in the pilot. Audience size and campaign results will be reported using measured activity, not projected reach. Ask about a partnership before committing to a paid placement.</p>
           </div>
         </div>
       </header>
@@ -204,25 +150,25 @@ const Advertise = () => {
           {/* Primary package */}
           <article className="relative flex flex-col rounded-xs border border-amber-200 bg-white p-5 shadow-xs ring-1 ring-amber-100">
             <div className="absolute right-4 top-4 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-800">
-              Most popular
+              Planned availability
             </div>
             <h3 className="text-base font-semibold text-slate-900">
               Featured Newsletter Sponsor
             </h3>
             <p className="mt-1 text-sm text-slate-600">
-              Your logo, message, and link at the top of every weekly newsletter.
+              Planned weekly placement, available only after delivery and audience readiness are verified. Register interest; no payment is taken.
             </p>
 
             <div className="mt-4 flex items-baseline gap-1">
               <span className="text-2xl font-semibold text-slate-900">$400</span>
-              <span className="text-xs text-slate-500">/month</span>
+              <span className="text-xs text-slate-500">/month · proposed rate</span>
             </div>
 
             <ul className="mt-4 space-y-2 text-sm text-slate-600">
               <li>• Prime placement in weekly email</li>
-              <li>• Click-through tracking and report</li>
+              <li>• Reporting on available measured clicks</li>
               <li>• Sponsor badge in business directory</li>
-              <li>• Optional social shout-out</li>
+              <li>• Optional reviewed social feature</li>
             </ul>
           </article>
 
@@ -232,12 +178,12 @@ const Advertise = () => {
               Directory Sponsor
             </h3>
             <p className="mt-1 text-sm text-slate-600">
-              Stand out inside the Lake Geneva Business Directory.
+              Discuss a clearly labeled directory sponsorship. Placement and reporting are agreed before payment.
             </p>
 
             <div className="mt-4 flex items-baseline gap-1">
               <span className="text-lg font-semibold text-slate-900">$100</span>
-              <span className="text-xs text-slate-500">/month</span>
+              <span className="text-xs text-slate-500">/month · proposed rate</span>
             </div>
 
             <ul className="mt-4 space-y-2 text-sm text-slate-600">
@@ -256,12 +202,12 @@ const Advertise = () => {
             Get a custom proposal
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            Tell us a bit about your business and goals. We'll respond within
-            one business day.
+            Tell us a bit about your business and goals. We review inquiries in our local partnership queue.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        {submitted&&<p role="status" className="mb-4 rounded border border-slate-200 bg-stone-50 p-3 text-sm">Thank you. Your inquiry has been recorded for review.</p>}
+        <form onSubmit={handleSubmit} data-ready={hydrated?"true":"false"} className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <label htmlFor="businessName" className="block text-xs font-medium text-slate-700 mb-1">
@@ -371,14 +317,14 @@ const Advertise = () => {
 
           <button
             type="submit"
-            disabled={submitLeadMutation.isPending}
+            disabled={submitLeadMutation.isPending||!hydrated}
             className="w-full rounded-full bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-50"
           >
             {submitLeadMutation.isPending ? "Submitting..." : "Submit Inquiry"}
           </button>
 
           <p className="mt-2 text-[11px] text-center text-slate-500">
-            No spam. We'll only use this info to follow up on your inquiry.
+            We use this information to review and follow up on your inquiry. Submitting does not create a paid agreement.
           </p>
         </form>
       </section>

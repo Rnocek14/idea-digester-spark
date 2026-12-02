@@ -1,5 +1,6 @@
 import * as React from "react";
-import { Link, NavLink } from "@/lib/router-compat";
+import { Link, NavLink, useLocation } from "@/lib/router-compat";
+import { captureCampaign, validCampaign } from "@/lib/briefCampaigns";
 import { format } from "date-fns";
 import { LakeLine } from "@/components/LakeLine";
 import { useCityConfig } from "@/hooks/useCityConfig";
@@ -27,6 +28,10 @@ const PageShell: React.FC<PageShellProps> = ({
   fullWidth = false,
 }) => {
   const city = useCityConfig();
+  const location=useLocation();
+  const currentCampaign=validCampaign(new URLSearchParams(location.search.replace(/^\?+/, "")).get("campaign"));
+  const signupHref="/"+(currentCampaign?"?campaign="+currentCampaign:"")+"#subscribe";
+  React.useEffect(()=>{if(city.id==="default")captureCampaign()},[city.id,location.pathname,location.search]);
   const today = format(new Date(), "EEEE, MMMM d, yyyy");
   const shortDate = format(new Date(), "EEE, MMM d");
   const now = new Date();
@@ -95,20 +100,12 @@ const PageShell: React.FC<PageShellProps> = ({
                 {item.label}
               </NavLink>
             ))}
-            <button
-              type="button"
-              onClick={() => {
-                const el = document.getElementById("subscribe");
-                if (el) el.scrollIntoView({ behavior: "smooth" });
-              }}
-              className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-500 hover:text-blue-700"
-            >
-              Get the Brief
-            </button>
+            {city.id==="default"&&<a href={signupHref} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:text-blue-700">Get the Brief</a>}
           </nav>
 
           {/* Mobile nav – horizontally scrollable so all items remain reachable */}
           <nav className="flex items-center gap-2 overflow-x-auto text-xs font-medium text-slate-600 sm:hidden">
+            {city.id==="default"&&<a href={signupHref} className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 px-2 py-2 font-semibold text-slate-800">Get the Brief</a>}
             {navItems.map((item) => (
               <NavLink
                 key={item.to}

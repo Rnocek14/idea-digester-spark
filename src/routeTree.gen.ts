@@ -23,6 +23,7 @@ import { Route as LakeGenevaWeatherRouteImport } from './routes/lake-geneva-weat
 import { Route as LakeGenevaWebcamsRouteImport } from './routes/lake-geneva-webcams'
 import { Route as MarketReportRouteImport } from './routes/market-report'
 import { Route as NightlifeRouteImport } from './routes/nightlife'
+import { Route as ConfirmSubscriptionRouteImport } from './routes/confirm-subscription'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ReelRouteImport } from './routes/reel'
 import { Route as SavedRouteImport } from './routes/saved'
@@ -166,6 +167,11 @@ const MarketReportRoute = MarketReportRouteImport.update({
 const NightlifeRoute = NightlifeRouteImport.update({
   id: '/nightlife',
   path: '/nightlife',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfirmSubscriptionRoute = ConfirmSubscriptionRouteImport.update({
+  id: '/confirm-subscription',
+  path: '/confirm-subscription',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivacyRoute = PrivacyRouteImport.update({
@@ -580,6 +586,7 @@ export interface FileRoutesByFullPath {
   '/lake-geneva-webcams': typeof LakeGenevaWebcamsRoute
   '/market-report': typeof MarketReportRoute
   '/nightlife': typeof NightlifeRoute
+  '/confirm-subscription': typeof ConfirmSubscriptionRoute
   '/privacy': typeof PrivacyRoute
   '/reel': typeof ReelRoute
   '/saved': typeof SavedRoute
@@ -669,6 +676,7 @@ export interface FileRoutesByTo {
   '/lake-geneva-webcams': typeof LakeGenevaWebcamsRoute
   '/market-report': typeof MarketReportRoute
   '/nightlife': typeof NightlifeRoute
+  '/confirm-subscription': typeof ConfirmSubscriptionRoute
   '/privacy': typeof PrivacyRoute
   '/reel': typeof ReelRoute
   '/saved': typeof SavedRoute
@@ -760,6 +768,7 @@ export interface FileRoutesById {
   '/lake-geneva-webcams': typeof LakeGenevaWebcamsRoute
   '/market-report': typeof MarketReportRoute
   '/nightlife': typeof NightlifeRoute
+  '/confirm-subscription': typeof ConfirmSubscriptionRoute
   '/privacy': typeof PrivacyRoute
   '/reel': typeof ReelRoute
   '/saved': typeof SavedRoute
@@ -852,6 +861,7 @@ export interface FileRouteTypes {
     | '/lake-geneva-webcams'
     | '/market-report'
     | '/nightlife'
+    | '/confirm-subscription'
     | '/privacy'
     | '/reel'
     | '/saved'
@@ -941,6 +951,7 @@ export interface FileRouteTypes {
     | '/lake-geneva-webcams'
     | '/market-report'
     | '/nightlife'
+    | '/confirm-subscription'
     | '/privacy'
     | '/reel'
     | '/saved'
@@ -1031,6 +1042,7 @@ export interface FileRouteTypes {
     | '/lake-geneva-webcams'
     | '/market-report'
     | '/nightlife'
+    | '/confirm-subscription'
     | '/privacy'
     | '/reel'
     | '/saved'
@@ -1122,6 +1134,7 @@ export interface RootRouteChildren {
   LakeGenevaWebcamsRoute: typeof LakeGenevaWebcamsRoute
   MarketReportRoute: typeof MarketReportRoute
   NightlifeRoute: typeof NightlifeRoute
+  ConfirmSubscriptionRoute: typeof ConfirmSubscriptionRoute
   PrivacyRoute: typeof PrivacyRoute
   ReelRoute: typeof ReelRoute
   SavedRoute: typeof SavedRoute
@@ -1274,6 +1287,13 @@ declare module '@tanstack/react-router' {
       path: '/nightlife'
       fullPath: '/nightlife'
       preLoaderRoute: typeof NightlifeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/confirm-subscription': {
+      id: '/confirm-subscription'
+      path: '/confirm-subscription'
+      fullPath: '/confirm-subscription'
+      preLoaderRoute: typeof ConfirmSubscriptionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacy': {
@@ -1866,6 +1886,7 @@ const rootRouteChildren: RootRouteChildren = {
   LakeGenevaWebcamsRoute: LakeGenevaWebcamsRoute,
   MarketReportRoute: MarketReportRoute,
   NightlifeRoute: NightlifeRoute,
+  ConfirmSubscriptionRoute: ConfirmSubscriptionRoute,
   PrivacyRoute: PrivacyRoute,
   ReelRoute: ReelRoute,
   SavedRoute: SavedRoute,

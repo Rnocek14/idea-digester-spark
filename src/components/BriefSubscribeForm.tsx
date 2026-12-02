@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Link } from "@/lib/router-compat";
@@ -11,6 +11,8 @@ export default function BriefSubscribeForm({ placement, inverse=false, onAccepte
   const {id:cityId}=useCityConfig();
   const [email,setEmail]=useState("");
   const [busy,setBusy]=useState(false);
+  const [hydrated,setHydrated]=useState(false);
+  useEffect(()=>setHydrated(true),[]);
   const [accepted,setAccepted]=useState(false);
   const [error,setError]=useState("");
   if(cityId!=="default")return null;
@@ -21,7 +23,7 @@ export default function BriefSubscribeForm({ placement, inverse=false, onAccepte
     </div>
   );
   const handle=async(e:React.FormEvent)=>{
-    e.preventDefault(); if(busy)return;
+    e.preventDefault(); if(busy||!hydrated)return;
     if(!normalizedEmail(email)){setError("Enter a valid email address.");return;}
     setBusy(true);setError("");
     try {await subscribeBrief(email,placement,cityId);setAccepted(true);setEmail("");onAccepted?.();}
@@ -29,11 +31,11 @@ export default function BriefSubscribeForm({ placement, inverse=false, onAccepte
     finally{setBusy(false);}
   };
   return (
-    <form onSubmit={handle} className="w-full space-y-2">
+    <form onSubmit={handle} data-ready={hydrated?"true":"false"} className="w-full space-y-2">
       <div className="flex gap-2">
         <Input type="email" name="email" aria-label="Your email address" autoComplete="email" inputMode="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"
-          className="min-w-0 flex-1 min-h-11 bg-white text-slate-900" disabled={busy}/>
-        <Button type="submit" disabled={busy} className={`min-h-11 shrink-0 px-4 ${inverse?"bg-white text-blue-800 hover:bg-blue-50":""}`}>{busy?"Joining…":"Subscribe free"}</Button>
+          className="min-w-0 flex-1 min-h-11 bg-white text-slate-900" disabled={busy||!hydrated}/>
+        <Button type="submit" disabled={busy||!hydrated} className={`min-h-11 shrink-0 px-4 ${inverse?"bg-white text-blue-800 hover:bg-blue-50":""}`}>{busy?"Joining…":"Subscribe free"}</Button>
       </div>
       <p className={`text-xs leading-relaxed ${inverse?"text-blue-50":"text-slate-600"}`}>Weekly local news and weekend plans. Unsubscribe anytime. <Link to="/privacy" className="underline underline-offset-2">Privacy</Link></p>
       {error&&<p role="alert" className={`text-sm ${inverse?"text-white":"text-red-700"}`}>{error}</p>}
