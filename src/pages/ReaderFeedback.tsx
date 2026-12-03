@@ -8,6 +8,7 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 import { Link } from "@/lib/router-compat";
 import { storyPath } from "@/lib/slug";
+import NoticeModeration from "@/components/NoticeModeration";
 
 interface Suggestion {
   id: string;
@@ -115,11 +116,13 @@ const ReaderFeedback = () => {
       </div>
 
       <Tabs defaultValue="suggestions">
-        <TabsList>
+        <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="suggestions">Suggestions</TabsTrigger>
           <TabsTrigger value="reactions">Story reactions</TabsTrigger>
+          <TabsTrigger value="notices">Neighborhood notices</TabsTrigger>
         </TabsList>
 
+        <TabsContent value="notices" className="mt-4"><NoticeModeration /></TabsContent>
         <TabsContent value="suggestions" className="space-y-4 mt-4">
           <div className="flex gap-2">
             <Button
