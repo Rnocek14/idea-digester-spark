@@ -20,6 +20,7 @@ describe("local search relevance",()=>{
  it("supports natural queries, synonyms and real location evidence",()=>{
   expect(rankLocalPlaces("where can I find coffee near me",places)[0]?.name).toBe("Coffee Mill");
   expect(rankLocalPlaces("coffee in Williams Bay",places).map(p=>p.name)).toContain("Cafè Calamari");
+  expect(rankLocalPlaces("coffee shops",places)[0]?.name).toBe("Coffee Mill");
   expect(rankLocalPlaces("restaurants",places).some(p=>p.name==="PIER 290")).toBe(true);
   expect(rankLocalPlaces("restaurants",places).some(p=>p.name==="The Repair Shop")).toBe(false);
   expect(rankLocalPlaces("coffee",places).some(p=>p.name==="Blue Heaven Ice Cream")).toBe(false);

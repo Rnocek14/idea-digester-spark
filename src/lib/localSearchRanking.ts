@@ -14,7 +14,8 @@ const filler = new Set(["a","an","the","to","at","in","of","for","and","me","my"
 export function searchWords(query:string):string[]{
   const text=normalizeSearch(query)
     .replace(/^(?:please\s+)?(?:where can i (?:get|find)|where to|show me|find me|find|looking for|i want to find|i am looking for|im looking for)\s+/,"")
-    .replace(/\bnear me\b|\bnearby\b|\baround here\b|\bclose to me\b/g," ");
+    .replace(/\bnear me\b|\bnearby\b|\baround here\b|\bclose to me\b/g," ")
+    .replace(/\bcoffee shops?\b/g,"coffee");
   const words=text.split(/\s+/).filter(Boolean);
   const meaningful=words.filter(w=>!filler.has(w));
   return [...new Set(meaningful.length?meaningful:words)];

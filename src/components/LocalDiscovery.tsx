@@ -1,4 +1,4 @@
-import { localSearchScore,rankLocalPlaces } from "@/lib/localSearchRanking";
+import { localSearchScore,rankLocalPlaces,placeSearchScore } from "@/lib/localSearchRanking";
 import { localRecordPath } from "@/lib/localSharing";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Search, X } from "lucide-react";
@@ -33,6 +33,8 @@ export default function LocalDiscovery({ stories = [], now }: { stories?: Search
   const eventFilters = readDiscoveryFilters(eventParams);
   const allMatchedEvents = showListings ? (events.data ?? []).filter(e => matchesDiscovery(e,eventFilters,events.today)) : [];
   const matchedEvents = [...allMatchedEvents].sort((a,b)=>eventSearchScore(b,eventFilters.q)-eventSearchScore(a,eventFilters.q)||(a.event_date||"").localeCompare(b.event_date||"")).slice(0,4);
+  const placeFirst = !eventIntent && !!rankedPlaces[0] && placeSearchScore(query,rankedPlaces[0])>=70;
+  const eventFirst = eventIntent || (!placeFirst && matchedEvents.length>0);
   const photo = townMastheadPhoto(city.id);
   const greeting = now ? townGreeting(city.timezone, now) : "Welcome home";
 
@@ -77,32 +79,40 @@ export default function LocalDiscovery({ stories = [], now }: { stories?: Search
           {searching ? (
             <div id="local-search-results" ref={resultRef} tabIndex={-1} className="mt-4 space-y-4 outline-none" aria-label="Local search results">
               <p className="text-sm font-semibold text-brief-ink">Results for “{query.trim()}”</p>
-              {results.length > 0 && <div>
+              {(() => {
+                const sections = {
+                  topics: results.length > 0 && <div key="topics" data-search-group="topics">
                 <h2 className="mb-2 text-xs font-semibold text-[#5c685f]">Local topics</h2>
                 <ul className="divide-y divide-[#e6e2d8]">
                   {results.map(item => <li key={item.key}><Link to={item.to} className="flex min-h-12 items-center justify-between gap-3 py-2 text-sm font-semibold text-brief-ink hover:underline">
                     <span>{item.label}<span className="block text-xs font-normal text-[#5c685f]">{item.description}</span></span><ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-[#627066]" />
                   </Link></li>)}
                 </ul>
-              </div>}
-              {matchedPlaces.length > 0 && <div>
+              </div>,
+                  places: matchedPlaces.length > 0 && <div key="places" data-search-group="places">
                 <h2 className="mb-2 text-xs font-semibold text-[#5c685f]">Local places · {rankedPlaces.length} listed</h2>
                 <ul className="divide-y divide-[#e6e2d8]">
                   {matchedPlaces.map(place => <li key={place.id}><Link to={localRecordPath("place",place.id)} className="flex min-h-12 items-center justify-between gap-3 py-2 text-sm font-semibold text-brief-ink hover:underline"><span className="min-w-0 break-words">{place.name}<span className="block text-xs font-normal text-[#5c685f]">{place.address || place.category}</span></span><ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-[#627066]"/></Link></li>)}
                 </ul>
-              </div>}
-              {matchedEvents.length > 0 && <div>
+              </div>,
+                  events: matchedEvents.length > 0 && <div key="events" data-search-group="events">
                 <h2 className="mb-2 text-xs font-semibold text-[#5c685f]">Upcoming events · {allMatchedEvents.length} listed</h2>
                 <ul className="divide-y divide-[#e6e2d8]">
                   {matchedEvents.map(event => { const g=eventGuide(event); return <li key={event.id}><Link to={eventPath(event.id)} className="flex min-h-12 items-center justify-between gap-3 py-2 text-sm font-semibold text-brief-ink hover:underline"><span className="min-w-0">{g.title}<span className="block text-xs font-normal text-[#5c685f]">{[g.date,g.time||"Time not listed",g.venue].filter(Boolean).join(" · ")}</span></span><ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-[#627066]"/></Link></li>; })}
                 </ul>
-              </div>}
-              {matchingStories.length > 0 && <div>
+              </div>,
+                  stories: matchingStories.length > 0 && <div key="stories" data-search-group="stories">
                 <h2 className="mb-2 text-xs font-semibold text-[#5c685f]">From the local briefing</h2>
                 <ul className="divide-y divide-[#e6e2d8]">
                   {matchingStories.map(story => <li key={story.id}><Link to={discoveryPath(story)} className="block py-3 text-sm font-medium text-brief-ink hover:underline">{story.title}</Link></li>)}
                 </ul>
-              </div>}
+              </div>,
+                };
+                const order: (keyof typeof sections)[] = eventFirst ? ["events","places","topics","stories"] : placeFirst ? ["places","events","topics","stories"] : ["topics","places","events","stories"];
+                return order.map(key=>sections[key]);
+              })()}
+              {eventIntent && !events.isPending && !events.isFetching && !events.isError && !matchedEvents.length && <p role="status" className="rounded-md bg-brief-selected p-3 text-sm text-brief-ink">No matching dated events in this calendar window. Try another date or search phrase.</p>}
+              {/\b(?:near me|nearby|close to me)\b/i.test(query) && <p className="text-xs text-slate-600">Showing listings in the {city.city_name} edition, not distance from your location.</p>}
               <div className="grid gap-2 sm:grid-cols-2">
                 {!eventIntent && <Link to={localSearchPath("/directory", query)} className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-[#ded9cb] bg-white p-3 text-sm font-medium hover:bg-[#f4f2e9]"><span className="min-w-0 break-words">Search local businesses for “{query}”</span><ArrowRight className="h-4 w-4 shrink-0" /></Link>}
                 <Link to={localEventSearchPath(query)} className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-[#ded9cb] bg-white p-3 text-sm font-medium hover:bg-[#f4f2e9]"><span className="min-w-0 break-words">{allMatchedEvents.length ? "View all " + allMatchedEvents.length + " matching events" : "Search events for “" + query + "”"}</span><ArrowRight className="h-4 w-4 shrink-0" /></Link>

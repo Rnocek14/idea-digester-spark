@@ -64,7 +64,7 @@ export function localSearchExamples(cityId: string) {
 export function localEventSearchParams(query:string){
   let intent=searchWords(query).join(" ");
   const params=new URLSearchParams();
-  const music= /^(?:music)$/.test(intent)||/\bmusic (?:this )?(?:weekend|today|tonight|tomorrow)\b/.test(intent) ? /\bmusic\b/ : /\b(?:live music|live entertainment|concerts?|gigs?)\b/;
+  const music= /^(?:music)$/.test(intent)||/\bmusic (?:this )?(?:weekend|today|tonight|tomorrow)\b/.test(intent) ? /\b(?:live music|music|live entertainment|concerts?|gigs?)\b/ : /\b(?:live music|live entertainment|concerts?|gigs?)\b/;
   const family=/\b(?:family friendly|family activities|kids activities|things do with kids|family events|kids events)\b/;
   const community=/\b(?:community events|community gatherings)\b/;
   const dates:readonly [string,RegExp][]=[
@@ -73,7 +73,7 @@ export function localEventSearchParams(query:string){
     ["week",/\b(?:next|this) (?:7|seven) days\b|\bthis week\b/],
     ["tomorrow",/\btomorrow\b/],
   ];
-  const calendar=/\b(?:events?|things|activities|fish fry|festivals?|fundraisers?|whats on|whats happening|what happening|happening)\b/;
+  const calendar=/\b(?:events?|things|activities|fish fry|festivals?|fundraisers?|whats on|whats happening|what happening|what is going on|whats going on|happening)\b/;
   if(/^(?:(?:this|next) )?(?:weekend|today|tonight|tomorrow|week|7 days|seven days)$/.test(intent)||music.test(intent)||family.test(intent)||community.test(intent)||calendar.test(intent)){
     for(const [value,pattern] of dates)if(pattern.test(intent)){
       params.set("when",value);intent=intent.replace(pattern," ").trim();break;
@@ -82,7 +82,7 @@ export function localEventSearchParams(query:string){
   for(const [value,pattern] of [["music",music],["family",family],["community",community]] as const)if(pattern.test(intent)){
     params.set("category",value);intent=intent.replace(pattern," ").trim();break;
   }
-  intent=intent.replace(/^(?:whats happening|what is happening|whats on|what is on|things do|events|activities)\s*$/,"").trim().replace(/\s+/g," ");
+  intent=intent.replace(/^(?:whats happening|what is happening|whats on|what is on|whats going on|what is going on|things do|events|activities)\s*$/,"").trim().replace(/\s+/g," ");
   if(!params.size)return new URLSearchParams(query.trim()?{q:query.trim().slice(0,100)}:{});
   if(intent)params.set("q",intent.slice(0,100));
   return params;
