@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CheckCircle2, Newspaper } from "lucide-react";
 import { Link } from "@/lib/router-compat";
 import { storyPath } from "@/lib/slug";
+import { isAllowedStoryImage } from "@/lib/imagePolicy";
 
 type TrustLabel = 'verified' | 'data_journalism' | 'sourced' | 'sponsored';
 
@@ -49,81 +50,8 @@ const getGeoInfo = (tier: number | null | undefined, label?: string | null) => {
   return null;
 };
 
-// Category-specific fallback images - multiple options per category for variety
-const CATEGORY_FALLBACKS: Record<string, string[]> = {
-  weather: [
-    "https://images.unsplash.com/photo-1491002052546-bf38f186af56?w=800&q=80", // stormy sky
-    "https://images.unsplash.com/photo-1534088568595-a066f410bcda?w=800&q=80", // dramatic clouds
-    "https://images.unsplash.com/photo-1504608524841-42fe6f032b4b?w=800&q=80", // fog
-    "https://images.unsplash.com/photo-1428592953211-077101b2021b?w=800&q=80", // lightning
-    "https://images.unsplash.com/photo-1527482797697-8795b05a13fe?w=800&q=80", // winter snow
-    "https://images.unsplash.com/photo-1516912481808-3406841bd33c?w=800&q=80", // snowy trees
-    "https://images.unsplash.com/photo-1445966275305-9806327ea2b5?w=800&q=80", // rain drops
-  ],
-  news: [
-    "https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=800&q=80",
-    "https://images.unsplash.com/photo-1495020689067-958852a7765e?w=800&q=80",
-    "https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=800&q=80",
-    "https://images.unsplash.com/photo-1478100913575-461e1e7c4e99?w=800&q=80",
-  ],
-  events: [
-    "https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800&q=80",
-    "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=800&q=80",
-    "https://images.unsplash.com/photo-1501281668745-f7f57925c3b4?w=800&q=80",
-    "https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?w=800&q=80",
-  ],
-  dining: [
-    "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800&q=80",
-    "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=800&q=80",
-    "https://images.unsplash.com/photo-1424847651672-bf20a4b0982b?w=800&q=80",
-    "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=800&q=80",
-  ],
-  community: [
-    "https://images.unsplash.com/photo-1529156069898-49953e39b3ac?w=800&q=80",
-    "https://images.unsplash.com/photo-1517457373958-b7bdd4587205?w=800&q=80",
-    "https://images.unsplash.com/photo-1559027615-cd4628902d4a?w=800&q=80",
-  ],
-  schools: [
-    "https://images.unsplash.com/photo-1580582932707-520aed937b7b?w=800&q=80",
-    "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=800&q=80",
-    "https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=800&q=80",
-  ],
-  real_estate: [
-    "https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=800&q=80",
-    "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=800&q=80",
-    "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80",
-    "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&q=80",
-  ],
-  civic: [
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4d/Lake_Geneva_Wisconsin_City_Hall.jpg/1280px-Lake_Geneva_Wisconsin_City_Hall.jpg",
-    "https://images.unsplash.com/photo-1486325212027-8081e485255e?w=800&q=80", // government building
-    "https://images.unsplash.com/photo-1555848962-6e79363ec58f?w=800&q=80", // american flag on building
-  ],
-  default: [
-    "https://images.unsplash.com/photo-1500375592092-40eb2168fd21?w=800&q=80",
-    "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800&q=80",
-    "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=800&q=80",
-  ],
-};
-
-// Better hash function using djb2 algorithm for more uniform distribution
-const hashString = (str: string): number => {
-  let hash = 5381;
-  for (let i = 0; i < str.length; i++) {
-    hash = ((hash << 5) + hash) ^ str.charCodeAt(i);
-  }
-  return Math.abs(hash);
-};
-
-const getFallbackImage = (category: string | null, title: string, id?: string): string => {
-  const cat = category?.toLowerCase() || 'default';
-  const images = CATEGORY_FALLBACKS[cat] || CATEGORY_FALLBACKS["default"];
-  // Use ID if available (more unique), otherwise fall back to title
-  const hashInput = id || title;
-  const hash = hashString(hashInput);
-  return images![hash % images!.length]!;
-};
-
+// When there is no usable editorial image, let the headline carry the story.
+// Generic stock photos can look like evidence of a local event that did not occur.
 export const StoryCard = ({
   id,
   title,
@@ -144,31 +72,26 @@ export const StoryCard = ({
   const geoInfo = getGeoInfo(geoTier, geoLabel);
   const destination=internalPath||url;
   const external=!internalPath;
-  const fallbackImage = getFallbackImage(category, title, id);
-  const [imgSrc, setImgSrc] = useState(imageUrl || fallbackImage);
+  const [failedImage, setFailedImage] = useState<string | null>(null);
+  const imgSrc = imageUrl && imageUrl !== failedImage && isAllowedStoryImage(imageUrl, category) ? imageUrl : null;
+  const handleImageError = () => { if (imgSrc) setFailedImage(imgSrc); };
   
-  const handleImageError = () => {
-    if (imgSrc !== fallbackImage) {
-      setImgSrc(fallbackImage);
-    }
-  };
-
   // Determine trust badge to show (single, most important one)
   const isVerified = trustLabels?.includes('verified');
   const isDataJournalism = sourceType === 'data_journalism' || trustLabels?.includes('data_journalism');
   
   // Remove card border, add subtle image radius for warmth
   return (
-    <article className="group flex h-full flex-col overflow-hidden bg-white">
-      <div className={`relative overflow-hidden bg-stone-100 rounded-md ${featured ? 'aspect-[16/9] max-h-[320px]' : 'aspect-[2/1] max-h-[280px]'}`}>
+    <article className="group flex h-full min-w-0 flex-col overflow-hidden rounded-lg border border-[#e3ded2] bg-[#fffdf8] p-3 sm:p-4">
+      {imgSrc && <div className={`relative overflow-hidden bg-stone-100 rounded-md ${featured ? 'aspect-[16/9] max-h-[320px]' : 'aspect-[2/1] max-h-[280px]'}`}>
         {destination ? (
           <a href={destination} target={external?"_blank":undefined} rel={external?"noopener noreferrer":undefined} className="block h-full w-full">
             <img
               src={imgSrc}
-              alt={`${title} — Lake Geneva ${category || 'news'} story`}
+              alt=""
               width={1280}
               height={featured ? 720 : 640}
-              className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.02]"
+              className="h-full w-full object-cover object-center transition-transform duration-300 motion-safe:group-hover:scale-[1.02]"
               loading={priority ? "eager" : "lazy"}
               fetchPriority={priority ? "high" : "auto"}
               decoding={priority ? "sync" : "async"}
@@ -178,19 +101,19 @@ export const StoryCard = ({
         ) : (
           <img
             src={imgSrc}
-            alt={`${title} — Lake Geneva ${category || 'news'} story`}
+            alt=""
             width={1280}
             height={featured ? 720 : 640}
-            className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.02]"
+            className="h-full w-full object-cover object-center transition-transform duration-300 motion-safe:group-hover:scale-[1.02]"
             loading={priority ? "eager" : "lazy"}
             fetchPriority={priority ? "high" : "auto"}
             decoding={priority ? "sync" : "async"}
             onError={handleImageError}
           />
         )}
-      </div>
+      </div>}
 
-      <div className="flex flex-1 flex-col gap-1.5 pt-3">
+      <div className={`flex flex-1 flex-col gap-1.5 ${imgSrc ? "pt-3" : "pt-0"}`}>
         <div className="flex items-center gap-2 flex-wrap">
           {sponsored && (
             <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-amber-700">

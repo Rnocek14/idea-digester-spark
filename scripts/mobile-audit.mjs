@@ -13,7 +13,7 @@
 // Usage: node scripts/mobile-audit.mjs   (requires dist/ from a prior build)
 
 import { createServer } from 'node:http'
-import { readFile } from 'node:fs/promises'
+import { readFile, mkdir } from 'node:fs/promises'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, extname, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -160,6 +160,8 @@ async function main() {
   const base = externalBase || `http://127.0.0.1:${server.address().port}`
 
   const failures = []
+  const screenshotDir = process.env.BRIEF_SCREENSHOT_DIR
+  if (screenshotDir) await mkdir(screenshotDir,{recursive:true})
   try {
     for (const vp of VIEWPORTS) {
       const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } })
@@ -177,8 +179,19 @@ async function main() {
           // Interaction smoke checks, not just SSR/layout inspection.
           // These only change browser-local state and never write production data.
           if (route === '/') {
+            await page.locator('#town-sections[data-ready="true"]').waitFor()
+            if (screenshotDir) {
+              await page.evaluate(()=>window.scrollTo(0,0))
+              await page.screenshot({path:join(screenshotDir,vp.name+'-latest.png'),animations:'disabled'})
+            }
+            await page.getByRole('navigation',{name:'Browse town sections'}).getByRole('button',{name:'Explore',exact:true}).click()
             const question = page.locator('#know-the-lake')
             await question.waitFor({ state: 'visible', timeout: 15000 })
+            if (screenshotDir) {
+              await page.locator('#town-explore').scrollIntoViewIfNeeded()
+              await page.screenshot({path:join(screenshotDir,vp.name+'-explore.png'),animations:'disabled'})
+            }
+            await page.waitForFunction(()=>new URLSearchParams(location.search).get('section')==='explore')
             const choices = question.getByRole('button')
             if (await choices.count() !== 3) throw new Error('Expected three daily question choices')
             await choices.first().click()
@@ -329,7 +342,82 @@ async function main() {
           failures.push({vp:vp.name,route:'event-discovery',error:e.message})
         }
       }
+      if (new URL(base).hostname==='127.0.0.1' && process.env.BRIEF_TEST_CONVERSIONS==='1') {
+        let stage='town homepage hydration'
+        try {
+          await page.goto(base+'/',{waitUntil:'domcontentloaded'})
+          const discover=page.locator('#discover')
+          const search=discover.locator('input[data-ready="true"]')
+          await search.waitFor()
+          await discover.getByRole('heading',{name:/^(Good (morning|afternoon|evening)|Welcome home), Lake Geneva\.$/}).waitFor()
+          await discover.getByText('The Riviera · April 2025',{exact:true}).waitFor()
+          await discover.getByRole('link',{name:'CC BY-SA 4.0',exact:true}).waitFor()
+          await page.locator('[data-lake-signature] .lake-line').waitFor({state:'visible'})
+          await page.locator('[data-latest-date]').waitFor()
+          const townDate = await discover.locator('[data-town-date]').textContent()
+          const latestDate = await page.locator('[data-latest-date]').textContent()
+          if(townDate !== latestDate)throw Error('Welcome and Latest disagree about the town date')
+          const fold = await page.evaluate(()=>({top:document.querySelector('#latest').getBoundingClientRect().top, height:window.innerHeight, color:getComputedStyle(document.querySelector('#discover-title')).color}))
+          if(fold.top > fold.height*0.72)throw Error('Latest is too far down the first phone screen: '+JSON.stringify(fold))
+          if(fold.color !== 'rgb(36, 72, 92)')throw Error('Lake Geneva masthead is not using lake navy: '+fold.color)
+          const townNav=page.getByRole('navigation',{name:'Browse town sections'})
+          await page.locator('#town-sections[data-ready="true"]').waitFor()
+          stage='live panel'
+          await townNav.getByRole('button',{name:'Live',exact:true}).click()
+          await page.locator('#town-live').waitFor({state:'visible'})
+          if(await page.locator('#latest').isVisible())throw Error('Latest was not hidden on mobile')
+          stage='later panel'
+          await townNav.getByRole('button',{name:'Later',exact:true}).click()
+          await page.locator('#town-later').waitFor({state:'visible'})
+          await page.locator('#town-later').getByRole('link',{name:/This weekend/}).waitFor()
+          stage='explore panel'
+          await townNav.getByRole('button',{name:'Explore',exact:true}).click()
+          const explore=page.locator('#town-explore')
+          await explore.waitFor({state:'visible'})
+          await explore.getByRole('heading',{name:'The community notebook',exact:true}).waitFor()
+          await explore.getByRole('region',{name:'Daily local discoveries'}).waitFor()
+          const discoveryOrder=await explore.evaluate(el=>el.querySelector('[aria-label="Daily local discoveries"]').getBoundingClientRect().top < el.querySelector('[aria-label="Browse local categories"]').getBoundingClientRect().top)
+          if(!discoveryOrder)throw Error('Categories appear before discoveries')
+          const layout=await page.evaluate('('+AUDIT_FN+')()')
+          if(layout.pageScrollsSideways||layout.offenders.length)throw Error('Explore overflows on phone')
+          stage='latest panel'
+          await townNav.getByRole('button',{name:'Latest',exact:true}).click()
+          await page.locator('#latest').waitFor({state:'visible'})
+          await page.getByRole('region',{name:'Daily local discoveries'}).waitFor()
+          await page.getByRole('region',{name:'A note from our neighbors'}).waitFor()
+          stage='event listing search'
+          await search.fill('Community Art Evening')
+          await discover.getByRole('link',{name:/Community Art Evening/}).first().waitFor({state:'visible'})
+          stage='topic search'
+          await search.fill('fish fry')
+          await discover.getByRole('link',{name:/^Fish fry/}).waitFor()
+          await discover.getByRole('button',{name:'Clear local search'}).click()
+          await search.waitFor()
+          stage='directory search handoff'
+          await search.fill('Test Bakery')
+          await discover.getByRole('link',{name:/^Search local businesses for/}).click()
+          const directorySearch=page.getByRole('searchbox',{name:'Search local businesses'})
+          await directorySearch.waitFor()
+          await page.waitForFunction(()=>new URLSearchParams(location.search).get('q')==='Test Bakery')
+          if(await directorySearch.inputValue()!=='Test Bakery')throw Error('Directory did not preserve homepage search')
+          console.log('['+vp.name+'] town tabs, local discoveries, topic search and directory handoff: passed')
+        } catch(e) {
+          console.log('['+vp.name+'] ERROR town discovery ('+stage+'): '+e.message.slice(0,1200))
+          failures.push({vp:vp.name,route:'town-discovery',error:e.message})
+        }
+      }
       await page.close()
+    }
+    if (screenshotDir) {
+      const desktop = await browser.newPage({viewport:{width:1440,height:1000}})
+      try {
+        await desktop.goto(base+'/',{waitUntil:'domcontentloaded'})
+        await desktop.locator('#town-sections[data-ready="true"]').waitFor()
+        await desktop.locator('#town-live').waitFor({state:'visible'})
+        await desktop.locator('#latest').waitFor({state:'visible'})
+        await desktop.locator('#town-later').waitFor({state:'visible'})
+        await desktop.screenshot({path:join(screenshotDir,'desktop-latest.png'),animations:'disabled'})
+      } finally { await desktop.close() }
     }
   } finally {
     server?.close()

@@ -129,22 +129,22 @@ export default function TodaysBriefBlock({ stories, storiesLoading = false, stor
     return (
       <aside
         aria-label="Today's Brief"
-        className="mb-8 rounded-md border border-slate-200 bg-gradient-to-br from-stone-50 via-white to-sky-50/40 px-5 py-5 sm:px-6 sm:py-6"
+        className="mb-6 rounded-xl border border-[#ded9cb] bg-[#fffdf8] px-4 py-5 sm:px-6 sm:py-6"
       >
-        <div className="flex items-baseline justify-between mb-3 pb-2 border-b border-slate-200/80">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3 pb-2 border-b border-[#e3ded2]">
           <h2
-            className="text-base sm:text-lg text-slate-900"
+            className="text-xl sm:text-2xl text-brief-ink"
             style={{ fontFamily: "'Playfair Display', Georgia, serif", fontWeight: 700 }}
           >
             Today's Brief
           </h2>
-          <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-slate-500">
+          <span className="text-xs text-[#59655b]">
             {today}
           </span>
         </div>
 
         <p
-          className="text-[15px] sm:text-[15.5px] text-slate-800 leading-[1.65] whitespace-pre-line"
+          className="text-base text-slate-800 leading-[1.65] whitespace-pre-line"
           style={{ fontFamily: "Georgia, 'Playfair Display', serif" }}
         >
           {briefBody}
@@ -177,16 +177,16 @@ export default function TodaysBriefBlock({ stories, storiesLoading = false, stor
   return (
     <aside
       aria-label="Today's Brief"
-      className="mb-8 rounded-md border border-slate-200 bg-gradient-to-br from-stone-50 via-white to-sky-50/40 px-5 py-5 sm:px-6 sm:py-6"
+      className="mb-6 rounded-xl border border-[#ded9cb] bg-[#fffdf8] px-4 py-5 sm:px-6 sm:py-6"
     >
-      <div className="flex items-baseline justify-between mb-3 pb-2 border-b border-slate-200/80">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3 pb-2 border-b border-[#e3ded2]">
         <h2
-          className="text-base sm:text-lg text-slate-900"
+          className="text-xl sm:text-2xl text-brief-ink"
           style={{ fontFamily: "'Playfair Display', Georgia, serif", fontWeight: 700 }}
         >
           Today's Brief
         </h2>
-        <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-slate-500">
+        <span className="text-xs text-[#59655b]">
           {today}
         </span>
       </div>

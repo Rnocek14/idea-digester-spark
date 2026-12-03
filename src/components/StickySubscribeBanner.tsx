@@ -33,7 +33,7 @@ export const StickySubscribeBanner = () => {
   };
   if(id!=="default"||dismissed||!visible)return null;
   return (
-    <aside aria-label="Newsletter signup" className="fixed inset-x-0 bottom-0 z-40 border-t border-blue-800 bg-blue-900 text-white shadow-lg">
+    <aside aria-label="Newsletter signup" className="hidden sm:block fixed inset-x-0 bottom-0 z-40 border-t border-blue-800 bg-blue-900 text-white shadow-lg">
       <div className="mx-auto flex max-w-4xl flex-col gap-2 px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 sm:flex-row sm:items-center">
         <div className="flex items-center justify-between gap-3 sm:w-64 sm:shrink-0">
           <p className="font-semibold text-sm">{city_name} in your inbox</p>

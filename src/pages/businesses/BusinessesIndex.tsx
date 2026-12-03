@@ -69,7 +69,9 @@ export default function BusinessesIndex() {
           places that come up in conversation.
         </p>
 
-        <ul className="mt-8 space-y-4">
+        <Link to="/directory" className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-700">Browse all local businesses →</Link>
+        <h2 className="mt-8 font-display text-xl font-semibold text-slate-900">Featured local guides</h2>
+        <ul className="mt-4 space-y-4">
           {businesses.map((b) => (
             <li key={b.path} className="rounded-lg border border-stone-200 bg-white p-5">
               <Link

@@ -32,6 +32,7 @@ jobs:
         env:
           AUDIT_BASE_URL: http://127.0.0.1:4173
           BRIEF_TEST_CONVERSIONS: '1'
+          BRIEF_SCREENSHOT_DIR: ${{ runner.temp }}/brief-screenshots
         run: |
           set -e
           ./node_modules/.bin/vite dev --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/brief-vite.log" 2>&1 &
@@ -56,3 +57,11 @@ jobs:
             if (words < 300) throw new Error("Insufficient SSR guide content: " + words);
           '
           node scripts/mobile-audit.mjs
+      - name: Save visual review screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brief-visual-review
+          path: ${{ runner.temp }}/brief-screenshots
+          if-no-files-found: warn
+          retention-days: 14

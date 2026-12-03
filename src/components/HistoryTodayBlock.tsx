@@ -86,11 +86,9 @@ export default function HistoryTodayBlock() {
 
   if (loading || !entry) return null;
 
-  const todayLabel = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric" });
-
   return (
     <aside
-      aria-label="Today in Lake Geneva History"
+      aria-label="From the Lake Geneva archives"
       className="mb-8 rounded-md border border-amber-200/70 bg-gradient-to-br from-amber-50/60 via-white to-stone-50 px-5 py-5 sm:px-6 sm:py-6"
     >
       <div className="flex items-baseline justify-between mb-3 pb-2 border-b border-amber-200/70">
@@ -98,11 +96,10 @@ export default function HistoryTodayBlock() {
           className="text-base sm:text-lg text-slate-900"
           style={{ fontFamily: "'Playfair Display', Georgia, serif", fontWeight: 700 }}
         >
-          Today in Lake Geneva History
+          From the local archives
         </h2>
         <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-slate-500">
-          {todayLabel}
-          {entry.event_year ? ` · ${entry.event_year}` : ""}
+          {entry.event_year ? String(entry.event_year) : "Local history"}
         </span>
       </div>
 
