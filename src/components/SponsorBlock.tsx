@@ -89,7 +89,7 @@ export const SponsorBlock = ({ sponsor }: SponsorBlockProps) => {
       {/* Compact Header */}
       <div className="px-4 py-2.5 border-b border-slate-100 bg-slate-50/50">
         <span className="text-[10px] font-medium uppercase tracking-[0.15em] text-slate-500">
-          Presented By
+          Sponsored placement · Presented by
         </span>
       </div>
 
@@ -116,7 +116,7 @@ export const SponsorBlock = ({ sponsor }: SponsorBlockProps) => {
             </h3>
             {isRealEstate && (
               <p className="text-[10px] font-medium text-blue-600 mt-0.5">
-                Top Lake Geneva Listing Agent
+                Real estate
               </p>
             )}
             

@@ -35,6 +35,7 @@ import LakeBeatLine from "@/components/LakeBeatLine";
 import HistoryTodayBlock from "@/components/HistoryTodayBlock";
 import ShorePathRegisterBlock from "@/components/ShorePathRegisterBlock";
 import BusinessStoryBlock from "@/components/BusinessStoryBlock";
+import AdvertiseInvitation from "@/components/AdvertiseInvitation";
 import { InlineSubscribeCTA } from "@/components/InlineSubscribeCTA";
 import { StickySubscribeBanner } from "@/components/StickySubscribeBanner";
 import { PresentedBySection } from "@/components/PresentedBySection";
@@ -544,6 +545,7 @@ const LakeGenevaV2 = () => {
                 </div>
                 <div id="community" className="scroll-mt-24">
                   <BusinessStoryBlock />
+                  <AdvertiseInvitation />
                   <NeighborhoodBoard />
                   <CommunityDeskBlock />
                   <LocalFavorites />
@@ -1164,6 +1166,7 @@ const LakeGenevaV2 = () => {
           <BriefSubscribeForm placement="v2-footer" />
         </section>
         
+        <div className="mx-auto max-w-xl"><AdvertiseInvitation /></div>
         {/* Reader mailbox — suggestion box */}
         <div className="mt-12">
           <SuggestionBoxCard />

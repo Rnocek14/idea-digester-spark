@@ -12,6 +12,7 @@ const primary = [
   { label: "Community", to: "/community/local-love" },
 ];
 const more = [
+  { label: "For businesses · Advertise", to: "/advertise" },
   { label: "Today’s briefing", to: "/today" },
   { label: "Food & drink", to: "/eats" },
   { label: "Local shops & services", to: "/directory" },
@@ -41,6 +42,7 @@ export const PublicHeader = ({ signupHref }: { signupHref?: string }) => {
         <div className="flex min-h-[58px] items-center justify-between gap-2 py-1.5">
           <Link to="/" className="min-w-0 text-brief-ink hover:text-brief-secondary"><span className="block font-display text-xl font-bold leading-tight tracking-tight sm:text-3xl">{city.site_name}</span><span className="mt-0.5 block text-[11px] italic leading-snug text-[#68736a] sm:text-xs">{city.id === "default" ? "Life around the lake" : "Life around town"}</span></Link>
           <div className="flex shrink-0 items-center gap-2">
+            <Link to="/advertise" className="hidden min-h-11 items-center px-2 text-sm font-semibold text-brief-accent hover:underline md:inline-flex">For businesses</Link>
             {city.id === "default" && <a href={subscribe} className="inline-flex min-h-11 items-center rounded-md px-2 text-xs font-semibold text-brief-accent hover:bg-brief-hover sm:px-3 sm:text-sm">Get the Brief</a>}
             <Link to="/submit" className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-brief-accent px-2.5 text-xs font-semibold text-white hover:bg-brief-strong sm:gap-2 sm:px-4 sm:text-sm"><Plus className="h-4 w-4 shrink-0" />Share<span className="hidden sm:inline"> something</span></Link>
           </div>
@@ -57,7 +59,7 @@ export const PublicHeader = ({ signupHref }: { signupHref?: string }) => {
           })}
           <details ref={menu} className="relative">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-0.5 text-xs font-semibold text-slate-600 hover:text-slate-900 sm:text-sm [&::-webkit-details-marker]:hidden">More<ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /></summary>
-            <div className="absolute right-0 top-full z-50 w-52 rounded-lg border border-slate-200 bg-white p-1 shadow-lg sm:left-0 sm:right-auto">
+            <div className="absolute right-0 top-full z-50 max-h-[65vh] w-56 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg sm:left-0 sm:right-auto">
               {more.filter(item => !item.pilotOnly || city.id === "default").map(item => <Link key={item.to} to={item.to} onClick={() => { if (menu.current) menu.current.open = false; }} className="flex min-h-11 items-center rounded-md px-3 text-sm font-medium text-slate-800 hover:bg-slate-100">{item.label}</Link>)}
             </div>
           </details>
