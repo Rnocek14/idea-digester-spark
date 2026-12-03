@@ -9,3 +9,9 @@ export function localRecordPath(kind: LocalShareKind,id:string): string {
   const path = kind === "place" ? "/directory" : "/community/local-love";
   return safe ? path+"?"+kind+"="+encodeURIComponent(safe) : path;
 }
+
+/** Story shares carry only an approved public record ID, never the current preview host or query. */
+export function businessStoryPath(id?:string|null):string {
+  const safe=publicRecordId(id);
+  return safe?"/businesses?story="+encodeURIComponent(safe):"/businesses#main-street";
+}
