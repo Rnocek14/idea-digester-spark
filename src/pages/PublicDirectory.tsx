@@ -1,3 +1,4 @@
+import PublicBusinessStories from "@/components/PublicBusinessStories";
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -295,6 +296,7 @@ const PublicDirectory = () => {
           </section>
         )}
 
+        {focused&&sortedBusinesses.length===1&&<PublicBusinessStories businessId={sortedBusinesses[0]!.id}/>}
         <section aria-label="Advertise in the directory" className="mt-6 rounded-lg border border-[#ded9cb] bg-[#fffdf8] p-4"><h2 className="font-display text-lg font-bold text-brief-ink">Want more visibility for your business?</h2><p className="mt-1 text-sm text-slate-600">Ask about clearly labeled advertising. Free directory suggestions and community stories remain separate.</p><Link to="/advertise" className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-brief-accent underline">Advertise with the Brief →</Link></section>
         {/* CTA */}
         <section className="mt-10 rounded-xs border border-slate-100 bg-white/80 px-5 py-4 text-sm text-slate-700 shadow-xs">

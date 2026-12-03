@@ -42,6 +42,8 @@ const TARGETS = [
   "daily-restaurant-scrape",
   "scrape-restaurant-diy",
   "restaurant-source-probe",
+  "public-business-stories",
+  "generate-business-story",
 ];
 
 const stub = (name) => resolve(here, "stubs", name);

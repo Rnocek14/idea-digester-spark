@@ -2,7 +2,8 @@ import { useCityConfig } from "@/hooks/useCityConfig";
 import { useQuery } from "@tanstack/react-query";
 import { Link,useSearchParams } from "@/lib/router-compat";
 import PageShell from "@/components/PageShell";
-import { publicRecordId } from "@/lib/localSharing";
+import FeatureShareKit from "@/components/FeatureShareKit";
+import { publicRecordId,localRecordPath } from "@/lib/localSharing";
 import ShareLocalRecord from "@/components/ShareLocalRecord";
 import { supabase } from "@/integrations/supabase/client";
 import { Heart } from "lucide-react";
@@ -130,6 +131,7 @@ export default function CommunityLocalLove() {
                   {e.submitter_town ? `, ${e.submitter_town}` : ""}
                 </p>
                 <div className="mt-3"><ShareLocalRecord kind="note" id={e.id} title={e.subject_name||"A little local love"}/></div>
+                {focused&&<FeatureShareKit key={e.id} subject={e.subject_name||"A little local love"} headline="A neighborly shout-out" section="Local Love" path={localRecordPath("note",e.id)}/>}
               </article>
             ))}
           </div>
