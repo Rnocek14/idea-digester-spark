@@ -9,7 +9,7 @@ function saveFile(data:string,name:string,type:string){
  const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement("a");
  a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
-export default function AgencyWebsiteStudio({businessName,onBrief}:{businessName:string;onBrief:(brief:string)=>void}){
+export default function AgencyWebsiteStudio({businessName,onBrief}:{businessName:string;onBrief:(brief:string)=>boolean}){
  const [open,setOpen]=useState(false),[draft,setDraft]=useState(()=>emptyConcept(businessName)),[reviewed,setReviewed]=useState(false),[html,setHtml]=useState(""),[device,setDevice]=useState<"desktop"|"mobile">("desktop"),[error,setError]=useState(""),[status,setStatus]=useState(""),[audit,setAudit]=useState<Record<string,{status:string;evidence:string}>>({}),[auditUrl,setAuditUrl]=useState("");
  const generation=useRef(0);
  const clear=()=>{setReviewed(false);setHtml("");setStatus("");setError("")};
@@ -44,7 +44,7 @@ export default function AgencyWebsiteStudio({businessName,onBrief}:{businessName
  function handoff(){
   const assessed=REVIEW_AREAS.flatMap(a=>{const row=audit[a];return row?.status&&row.status!=="unknown"&&row.evidence.trim()?[a+": "+row.status+" — "+row.evidence.trim()]:[]});
   const report=assessed.length?["Operator website review (not an automated audit)",...(auditUrl.trim()?["Reviewed URL: "+auditUrl.trim()]:[]),...assessed,...REVIEW_AREAS.filter(a=>!assessed.some(s=>s.startsWith(a+":"))).map(a=>a+": Not verified")].join("\n"):"";
-  onBrief([conceptHandoff(draft),report].filter(Boolean).join("\n\n"));setStatus("Concept handoff prepared in the project brief. Save the project to retain that text.")
+  if(onBrief([conceptHandoff(draft),report].filter(Boolean).join("\n\n")))setStatus("Concept handoff prepared in the project brief. Save the project to retain that text.");else setError("The project brief could not accept the concept. Shorten the existing brief first.")
  }
  const field=(key:"name"|"area"|"headline"|"email"|"phone"|"photoAlt",label:string,maxLength:number)=><label className="block space-y-1 text-sm font-medium">{label}<Input value={draft[key]} onChange={e=>set(key,e.target.value)} maxLength={maxLength}/></label>;
  return <section className="space-y-3 rounded-xl border bg-muted/20 p-3" aria-label="Private website concept studio">
