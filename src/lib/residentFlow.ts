@@ -2,13 +2,13 @@ import type { EventRow } from "./eventUtils";
 import { matchesDiscovery, readDiscoveryFilters } from "./discoveryFilters";
 import { matchesLocalQuery } from "./localDiscovery";
 
-export type AgendaMode = "daily" | "today" | "fish-fry";
+export type AgendaMode = "daily" | "today" | "fish-fry" | "weekend" | "week";
 
 /** Every surface uses the same validated discovery index and filter semantics.
  * "Today" is a calendar date, not a claim that an event is still underway. */
 export function residentAgenda(events: readonly EventRow[], today: string, mode: AgendaMode) {
   const params = new URLSearchParams();
-  if (mode === "today") params.set("when","today");
+  if (mode === "today" || mode === "weekend" || mode === "week") params.set("when",mode);
   if (mode === "fish-fry") params.set("q","fish fry");
   const filters = readDiscoveryFilters(params);
   return events.filter(e => matchesDiscovery(e, filters, today))

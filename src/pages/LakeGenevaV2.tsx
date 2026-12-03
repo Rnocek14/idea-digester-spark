@@ -22,7 +22,7 @@ import WeatherWidget from "@/components/WeatherWidget";
 import LiveIncidentsSidebar, { useIncidentStatus } from "@/components/LiveIncidentsSidebar";
 import ResidentAgenda from "@/components/ResidentAgenda";
 import EditorialLaterRail from "@/components/EditorialLaterRail";
-import RightRailTemporal from "@/components/RightRailTemporal";
+import WeekendPlanner from "@/components/WeekendPlanner";
 import GinaNeighborCard from "@/components/GinaNeighborCard";
 import LakeGenevaByNumbers from "@/components/LakeGenevaByNumbers";
 import CommunityDeskBlock from "@/components/CommunityDeskBlock";
@@ -1139,7 +1139,7 @@ const LakeGenevaV2 = () => {
                   <h2 className="font-display text-2xl font-bold text-brief-ink">Later</h2>
                   <p className="mt-1 text-sm text-[#59655b]">Make a plan</p>
                 </div>
-                <RightRailTemporal />
+                <WeekendPlanner />
                 <div aria-label="Planning shortcuts" className="grid grid-cols-2 gap-2 xl:grid-cols-1">
                   <Link to="/events?when=weekend" className="flex min-h-11 items-center rounded-lg border border-[#ded9cb] bg-[#fffdf8] px-3 text-sm font-semibold text-[#765b48] hover:bg-[#f3efe5]">This weekend →</Link>
                   <Link to="/events?category=music" className="flex min-h-11 items-center rounded-lg border border-[#ded9cb] bg-[#fffdf8] px-3 text-sm font-semibold text-[#765b48] hover:bg-[#f3efe5]">Live music →</Link>
