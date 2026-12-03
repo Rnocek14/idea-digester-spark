@@ -39,6 +39,8 @@ const TARGETS = [
   "brief-growth-control",
   "brief-facebook-worker",
   "brief-subscribe",
+  "daily-restaurant-scrape",
+  "scrape-restaurant-diy",
 ];
 
 const stub = (name) => resolve(here, "stubs", name);
@@ -50,6 +52,7 @@ const remoteImportPlugin = {
       const p = args.path;
       if (p.includes("@supabase/supabase-js")) return { path: stub("supabase-js.ts") };
       if (p.includes("deno.land/std") && p.includes("http/server")) return { path: stub("std-server.ts") };
+      if (p.includes("deno.land/x/deno_dom")) return { path: stub("deno-dom.ts") };
       if (p.includes("deno.land/x/xhr")) return { path: stub("empty.ts") };
       if (p.includes("esm.sh/resend")) return { path: stub("resend.ts") };
       if (p.includes("esm.sh/zod")) return { path: "zod-v3", external: true };
