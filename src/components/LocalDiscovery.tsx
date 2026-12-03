@@ -1,3 +1,4 @@
+import { localSearchScore,rankLocalPlaces } from "@/lib/localSearchRanking";
 import { localRecordPath } from "@/lib/localSharing";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Search, X } from "lucide-react";
@@ -5,10 +6,10 @@ import { Link } from "@/lib/router-compat";
 import { useCityConfig } from "@/hooks/useCityConfig";
 import { useLocalPlaces } from "@/hooks/useLocalPlaces";
 import { useDiscoveryEvents } from "@/hooks/useDiscoveryEvents";
-import { findDestinations, localSearchPath, localSearchExamples, localEventSearchParams, localEventSearchPath, matchesLocalQuery, townDateLabel } from "@/lib/localDiscovery";
+import { findDestinations, localSearchPath, localSearchExamples, localEventSearchParams, localEventSearchPath, townDateLabel } from "@/lib/localDiscovery";
 import { discoveryPath, eventGuide, eventPath } from "@/lib/eventGuide";
 import TownPhoto from "@/components/TownPhoto";
-import { matchesDiscovery,readDiscoveryFilters } from "@/lib/discoveryFilters";
+import { matchesDiscovery,readDiscoveryFilters,eventSearchScore } from "@/lib/discoveryFilters";
 import { townGreeting, townMastheadPhoto } from "@/lib/townAtmosphere";
 
 type SearchStory = { id: string; title: string; category?: string | null; geo_label?: string | null; event_date?: string | null | undefined };
@@ -24,13 +25,14 @@ export default function LocalDiscovery({ stories = [], now }: { stories?: Search
   const places = useLocalPlaces(showListings);
   const events = useDiscoveryEvents();
   const results = findDestinations(city.id, query);
-  const matchingStories = searching ? stories.filter(s => !s.event_date && s.title && matchesLocalQuery(query, [s.title, s.category, s.geo_label])).slice(0, 6) : [];
-  const matchedPlaces = showListings ? (places.data ?? []).filter(p => matchesLocalQuery(query, [p.name,p.category,p.address,p.description])).slice(0,4) : [];
+  const matchingStories = searching ? stories.filter(s=>!s.event_date&&s.title).map(story=>({story,score:localSearchScore(query,{title:story.title,context:[story.category,story.geo_label]})})).filter(x=>x.score>=0).sort((a,b)=>b.score-a.score).slice(0,6).map(x=>x.story) : [];
+  const rankedPlaces = showListings ? rankLocalPlaces(query,places.data ?? []) : [];
+  const matchedPlaces = rankedPlaces.slice(0,4);
   const eventParams = localEventSearchParams(query);
   const eventIntent = eventParams.has("when") || eventParams.has("category");
   const eventFilters = readDiscoveryFilters(eventParams);
   const allMatchedEvents = showListings ? (events.data ?? []).filter(e => matchesDiscovery(e,eventFilters,events.today)) : [];
-  const matchedEvents = allMatchedEvents.slice(0,4);
+  const matchedEvents = [...allMatchedEvents].sort((a,b)=>eventSearchScore(b,eventFilters.q)-eventSearchScore(a,eventFilters.q)||(a.event_date||"").localeCompare(b.event_date||"")).slice(0,4);
   const photo = townMastheadPhoto(city.id);
   const greeting = now ? townGreeting(city.timezone, now) : "Welcome home";
 
@@ -61,13 +63,13 @@ export default function LocalDiscovery({ stories = [], now }: { stories?: Search
               {searching && <button type="submit" className="min-h-11 shrink-0 rounded-md bg-brief-accent px-2.5 text-xs font-semibold text-white">Search</button>}
             </span>
           </form>
-          <div role="group" aria-label="Try a local search" className="mt-1 flex flex-wrap items-center gap-1">
+          <div role="group" aria-label="Try a local search" className="mt-1 flex items-center gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <span className="mr-0.5 text-xs font-medium text-[#59655b]">Try:</span>
             {localSearchExamples(city.id).map(example => {
               const active = query.trim().toLowerCase() === example.toLowerCase();
               return <button key={example} type="button" disabled={!ready} aria-pressed={active}
                 onClick={() => setQuery(active ? "" : example.toLowerCase())}
-                className={"min-h-11 rounded-full border px-2 text-xs font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brief-secondary " + (active ? "border-brief-accent bg-brief-selected text-brief-ink" : "border-[#ded9cb] bg-white text-brief-accent hover:bg-brief-hover")}>
+                className={"min-h-11 shrink-0 rounded-full border px-2 text-xs font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brief-secondary " + (active ? "border-brief-accent bg-brief-selected text-brief-ink" : "border-[#ded9cb] bg-white text-brief-accent hover:bg-brief-hover")}>
                 {example}
               </button>;
             })}
@@ -84,7 +86,7 @@ export default function LocalDiscovery({ stories = [], now }: { stories?: Search
                 </ul>
               </div>}
               {matchedPlaces.length > 0 && <div>
-                <h2 className="mb-2 text-xs font-semibold text-[#5c685f]">Local places</h2>
+                <h2 className="mb-2 text-xs font-semibold text-[#5c685f]">Local places · {rankedPlaces.length} listed</h2>
                 <ul className="divide-y divide-[#e6e2d8]">
                   {matchedPlaces.map(place => <li key={place.id}><Link to={localRecordPath("place",place.id)} className="flex min-h-12 items-center justify-between gap-3 py-2 text-sm font-semibold text-brief-ink hover:underline"><span className="min-w-0 break-words">{place.name}<span className="block text-xs font-normal text-[#5c685f]">{place.address || place.category}</span></span><ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-[#627066]"/></Link></li>)}
                 </ul>

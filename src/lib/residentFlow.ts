@@ -1,6 +1,6 @@
 import type { EventRow } from "./eventUtils";
 import { matchesDiscovery, readDiscoveryFilters } from "./discoveryFilters";
-import { matchesLocalQuery } from "./localDiscovery";
+import { rankLocalPlaces } from "./localSearchRanking";
 
 export type AgendaMode = "daily" | "today" | "fish-fry" | "weekend" | "week";
 
@@ -21,6 +21,5 @@ export function isDiningPlace(place: Place) {
   return /^(dining|restaurant|restaurants|food|food & drink|cafe|coffee|bar|bakery)$/i.test((place.category || "").trim());
 }
 export function diningMatches<T extends Place>(places: readonly T[], query: string): T[] {
-  return places.filter(p => isDiningPlace(p) && matchesLocalQuery(query, [p.name,p.address,p.description,p.category]))
-    .sort((a,b) => a.name.localeCompare(b.name));
+  return rankLocalPlaces(query,places.filter(isDiningPlace));
 }

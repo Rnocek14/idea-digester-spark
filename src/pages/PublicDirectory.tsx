@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Link, useNavigate, useSearchParams } from "@/lib/router-compat";
 import { useCityConfig } from "@/hooks/useCityConfig";
-import { matchesLocalQuery } from "@/lib/localDiscovery";
+import { placeSearchScore } from "@/lib/localSearchRanking";
 import { isDiningPlace } from "@/lib/residentFlow";
 import { publicRecordId } from "@/lib/localSharing";
 import ShareLocalRecord from "@/components/ShareLocalRecord";
@@ -91,11 +91,12 @@ const PublicDirectory = () => {
   // Filter businesses
   const filteredBusinesses = businesses.filter(b =>
     (activeCategory === "all" || (activeCategory==="dining"?isDiningPlace(b):b.category === activeCategory)) &&
-    matchesLocalQuery(query, [b.name, b.category, b.description, b.address])
+    placeSearchScore(query,b)>=0
   );
 
   // Sort: sponsors first, then featured, then alphabetical
   const sortedBusinesses = [...filteredBusinesses].filter(b=>!focused || b.id===placeId).sort((a, b) => {
+    if(query.trim())return placeSearchScore(query,b)-placeSearchScore(query,a)||a.name.localeCompare(b.name);
     if (a.is_sponsor !== b.is_sponsor) return a.is_sponsor ? -1 : 1;
     if (a.is_featured !== b.is_featured) return a.is_featured ? -1 : 1;
     return a.name.localeCompare(b.name);
