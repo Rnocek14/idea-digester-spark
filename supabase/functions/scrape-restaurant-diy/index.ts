@@ -1,3 +1,5 @@
+import { requireAdmin } from "../_shared/auth.ts";
+import { isHumanReviewedDeal, dueRestaurantSources, restaurantFailureCode, restaurantRunTotals, restaurantBatchSize, hasRestaurantEvidence, RESTAURANT_TYPES, type RestaurantSource } from "../_shared/restaurantSourceRecovery.ts";
 import { aiFetch } from "../_shared/ai.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { DOMParser } from "https://deno.land/x/deno_dom@v0.1.38/deno-dom-wasm.ts";
@@ -642,8 +644,13 @@ Deno.serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  const denied=await requireAdmin(req);if(denied)return denied;
+  if(req.method!=="POST")return new Response(JSON.stringify({success:false,error:"POST required"}),{status:405,headers:{...corsHeaders,"Content-Type":"application/json"}});
   try {
-    const { source_id, limit = 5, max_pages = 5 } = await req.json().catch(() => ({}));
+    const request = await req.json().catch(() => ({}));
+    const source_id=typeof request.source_id==="string"?request.source_id:undefined;
+    const limit=restaurantBatchSize(request.limit);
+    const max_pages=restaurantBatchSize(request.max_pages??4,4);
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -656,17 +663,14 @@ Deno.serve(async (req) => {
 
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // Fetch restaurant sources
-    let sources: Array<{ id: string; name: string; url: string; metadata: any }> = [];
-
-    if (source_id) {
-      const { data } = await supabase.from("sources").select("id, name, url, metadata").eq("id", source_id).single();
-      if (data) sources = [data];
-    } else {
-      const { data } = await supabase.from("sources").select("id, name, url, metadata")
-        .in("type", ["firecrawl", "diy-scrape"]).eq("category", "restaurant").eq("status", "active").limit(limit);
-      sources = data || [];
-    }
+    // Restaurant tables have legacy pilot-specific readers. Do not import
+    // another city's records or generic news scrape sources through this path.
+    let query=supabase.from("sources").select("id,name,url,metadata,status,city_id,category,type,last_fetched_at,last_successful_fetch_at,last_error_code,fetch_frequency_minutes").eq("city_id","default").eq("category","restaurant").eq("status","active").in("type",[...RESTAURANT_TYPES]);
+    if(source_id)query=query.eq("id",source_id);
+    const {data:rows,error:sourceError}=await query;
+    if(sourceError)throw sourceError;
+    const sources=source_id?(rows||[]):dueRestaurantSources((rows||[]) as (RestaurantSource&{url:string;metadata:any})[],Date.now(),limit);
+    if(source_id&&!sources.length)return new Response(JSON.stringify({success:false,processed:0,successful:0,error:"Active pilot restaurant source not found"}),{status:404,headers:{...corsHeaders,"Content-Type":"application/json"}});
 
     console.log(`Processing ${sources.length} restaurant sources with gpt-4o + v7 fixes`);
 
@@ -675,30 +679,33 @@ Deno.serve(async (req) => {
     for (const source of sources) {
       // FIX #1: Define 'now' at the top of loop scope
       const now = new Date().toISOString();
-      
+      let jobId:string|undefined;
       try {
         console.log(`\n=== Scraping ${source.name}: ${source.url} ===`);
         
-        const { data: job } = await supabase.from("restaurant_scrape_jobs").upsert({
-          source_id: source.id,
-          restaurant_slug: slugify(source.name),
-          status: 'discovering',
-          started_at: now,
-        }, { onConflict: 'source_id' }).select().single();
-
-        // Fetch homepage
-        let homepageHtml: string;
-        try {
-          const result = await fetchWithRetry(source.url);
-          homepageHtml = result.text;
-          console.log(`Fetched homepage: ${homepageHtml.length} bytes`);
-        } catch (err) {
-          await supabase.from("restaurant_scrape_jobs").update({
-            status: 'failed', error_message: `Homepage fetch failed: ${err}`, completed_at: new Date().toISOString(),
-          }).eq('id', job?.id);
-          results.push({ name: source.name, success: false, error: String(err) });
-          continue;
+        // Claim the existing unique source job by compare-and-set rather
+        // than resetting another invocation's work with an unconditional upsert.
+        const prior=await supabase.from("restaurant_scrape_jobs").select("id,status,started_at,updated_at").eq("source_id",source.id).maybeSingle();
+        if(prior.error)throw Error("Database claim failed");
+        if(prior.data&&["discovering","scraping","extracting"].includes(prior.data.status)&&Date.now()-Date.parse(prior.data.started_at||prior.data.updated_at)<20*60*1000){
+          results.push({name:source.name,success:false,error:"Source already running"});continue;
         }
+        const claim={source_id:source.id,restaurant_slug:slugify(source.name),status:"discovering",started_at:now,completed_at:null,error_message:null};
+        const claimed=prior.data
+          ? await supabase.from("restaurant_scrape_jobs").update(claim).eq("id",prior.data.id).eq("status",prior.data.status).eq("updated_at",prior.data.updated_at).select("id").maybeSingle()
+          : await supabase.from("restaurant_scrape_jobs").insert(claim).select("id").single();
+        if(claimed.error||!claimed.data){results.push({name:source.name,success:false,error:"Job claim not acquired"});continue;}
+        jobId=claimed.data.id;
+        const attempt=await supabase.from("sources").update({last_fetched_at:now}).eq("id",source.id).eq("city_id","default").eq("status","active").select("id").maybeSingle();
+        if(attempt.error||!attempt.data)throw Error("Database write failed recording attempt");
+
+        // Fetch only the source's known URL; use discovered links before any
+        // guessed conventional menu paths. A failed homepage is a failed run.
+        let homepageHtml:string;
+        try {
+          const result=await fetchWithRetry(source.url,1,7000);
+          homepageHtml=result.text;
+        }catch(err){throw Error("Homepage fetch failed: "+String(err));}
 
         // Discover links
         const { htmlLinks, pdfLinks } = discoverInternalLinks(homepageHtml, source.url);
@@ -708,7 +715,7 @@ Deno.serve(async (req) => {
         const baseUrl = new URL(source.url);
         for (const path of ['/menu', '/specials', '/happy-hour', '/food-menu', '/weekly-specials', '/friday-fish-fry']) {
           const testUrl = `${baseUrl.origin}${path}`;
-          if (!htmlLinks.includes(testUrl)) htmlLinks.unshift(testUrl);
+          if (!htmlLinks.includes(testUrl)) htmlLinks.push(testUrl);
         }
 
         // Fetch pages - track URLs for evidence validation (non-PDFs only in first pass)
@@ -742,7 +749,7 @@ Deno.serve(async (req) => {
         let pdfCount = 0;
         const pdfResults: Array<{ url: string; status: string; chars: number; text: string | null }> = [];
         
-        for (const pdfUrl of pdfLinks) {
+        for (const pdfUrl of pdfLinks.slice(0,2)) {
           const pdfResult = await extractPdfText(pdfUrl);
           pdfResults.push({ url: pdfUrl, status: pdfResult.status, chars: pdfResult.chars, text: pdfResult.text });
           
@@ -759,7 +766,7 @@ Deno.serve(async (req) => {
           pages_scraped: pagesScraped + pdfCount,
           discovered_pages: [...htmlLinks, ...pdfLinks],
           content_sources: pageContents.map(p => ({ url: p.url, type: p.type })),
-        }).eq('id', job?.id);
+        }).eq('id', jobId);
 
         // Build allowed URLs set for evidence validation (FIX #4: normalize URLs)
         const allowedUrlsNormalized = new Set(pageContents.map(p => normalizeUrlForValidation(p.url)));
@@ -774,6 +781,7 @@ Deno.serve(async (req) => {
           .join('\n\n')
           .substring(0, 25000);
 
+        if(pageContents.every(p=>p.content.trim().length<100))throw Error("No usable source content");
         console.log(`Combined ${pageContents.length} sources: ${combinedContent.length} chars`);
 
         // Call GPT-4o
@@ -792,25 +800,13 @@ Deno.serve(async (req) => {
           }),
         });
 
-        if (!openaiResponse.ok) {
-          const errorText = await openaiResponse.text();
-          console.error(`OpenAI error:`, errorText);
-          await supabase.from("restaurant_scrape_jobs").update({
-            status: 'failed', error_message: `OpenAI error: ${openaiResponse.status}`, completed_at: new Date().toISOString(),
-          }).eq('id', job?.id);
-          results.push({ name: source.name, success: false, error: `OpenAI error: ${openaiResponse.status}` });
-          continue;
-        }
-
-        const openaiData = await openaiResponse.json();
-        const toolCall = openaiData.choices?.[0]?.message?.tool_calls?.[0];
-        
-        if (!toolCall?.function?.arguments) {
-          results.push({ name: source.name, success: false, error: "No extraction data" });
-          continue;
-        }
+        if(!openaiResponse.ok)throw Error("AI provider error: "+openaiResponse.status);
+        const openaiData=await openaiResponse.json();
+        const toolCall=openaiData.choices?.[0]?.message?.tool_calls?.[0];
+        if(!toolCall?.function?.arguments)throw Error("No extraction data");
 
         const extraction: RestaurantExtraction = JSON.parse(toolCall.function.arguments);
+        if(!extraction||typeof extraction!=="object"||!Number.isFinite(extraction.extraction_confidence?.overall)||extraction.extraction_confidence!.overall!<0.6)throw Error("No usable extraction: insufficient confidence");
         console.log(`Extracted: ${extraction.deals?.length || 0} deals, ${extraction.features?.length || 0} features`);
 
         // Determine restaurant status from extraction
@@ -827,6 +823,7 @@ Deno.serve(async (req) => {
 
         // Upsert restaurant
         const restaurantData: Record<string, any> = {
+          city_id: "default",
           name: source.name,
           slug: slugify(source.name),
           website: source.url,
@@ -859,11 +856,7 @@ Deno.serve(async (req) => {
         const { data: restaurant, error: upsertError } = await supabase
           .from("restaurants").upsert(restaurantData, { onConflict: "slug" }).select().single();
 
-        if (upsertError || !restaurant) {
-          console.error(`DB error:`, upsertError);
-          results.push({ name: source.name, success: false, error: upsertError?.message });
-          continue;
-        }
+        if (upsertError || !restaurant) throw Error("Database write failed for restaurant");
 
         // Log restaurant news for status changes (opening/closing/renovation)
         if (extraction.restaurant_status) {
@@ -931,11 +924,12 @@ Deno.serve(async (req) => {
         }
 
         // FIX #2: Fetch ALL existing deals once (not per-deal)
-        const { data: existingDeals } = await supabase
+        const { data: existingDeals,error:existingDealsError } = await supabase
           .from("restaurant_deals")
           .select("id, deal_hash, verification_status")
           .eq("restaurant_id", restaurant.id);
         
+        if(existingDealsError)throw Error("Database read failed for existing deals");
         const verifiedMap = new Map(
           (existingDeals || []).map(d => [d.deal_hash, d.verification_status])
         );
@@ -965,15 +959,8 @@ Deno.serve(async (req) => {
           const snippetNorm = normalizeTextForMatching(snippet);
           const contentNorm = normalizeTextForMatching(pageContent);
           
-          // Try multiple probes: 30 chars, 20 chars, or first 10 words
-          const probes = [
-            snippetNorm.slice(0, 30),
-            snippetNorm.slice(0, 20),
-            snippetNorm.split(' ').slice(0, 10).join(' ')
-          ].filter(p => p.length >= 12);
-          
-          const found = probes.some(p => contentNorm.includes(p));
-          return { valid: found, matchScore: found ? 1 : 0 };
+          const found=hasRestaurantEvidence(snippetNorm,contentNorm);
+          return {valid:found,matchScore:found?1:0};
         };
         
         // IMPROVED: Find better evidence URL for key deal types when homepage is used (page-type ranked)
@@ -1030,22 +1017,16 @@ Deno.serve(async (req) => {
             // IMPROVED: Validate snippet exists in the evidence page
             const snippetValidation = validateSnippet(deal.evidence_snippet, validatedEvidenceUrl);
             
-            // Calculate confidence with proper downgrade for invalid snippets
-            let confidenceScore = deal.confidence || extraction.extraction_confidence?.overall || 0.5;
-            if (!snippetValidation.valid && deal.evidence_snippet) {
-              confidenceScore = Math.min(confidenceScore, 0.35); // Hard downgrade
-              badEvidenceCount++;
-              console.log(`  ⚠ Deal "${deal.name}" snippet not found → confidence=${confidenceScore.toFixed(2)}`);
-            }
-            
-            // Determine verification_method based on evidence_url
-            const verificationMethod = validatedEvidenceUrl.toLowerCase().endsWith('.pdf') 
-              ? 'pdf' 
-              : 'scraped_text';
-            
-            // Check if deal is human-verified (FIX #2: use cached map)
-            const existingStatus = verifiedMap.get(dealHash);
-            const isHumanVerified = existingStatus === 'verified' || existingStatus === 'community_verified';
+            // A missing/unsupported quote is not a newly confirmed deal.
+            if(!snippetValidation.valid){badEvidenceCount++;continue;}
+            const confidenceScore=Math.min(1,Math.max(0,deal.confidence||extraction.extraction_confidence?.overall||0));
+            if(confidenceScore<0.6){badEvidenceCount++;continue;}
+            const verificationMethod=validatedEvidenceUrl.toLowerCase().endsWith(".pdf")?"pdf":"scraped_text";
+            const existingStatus=verifiedMap.get(dealHash);
+            const isHumanVerified=isHumanReviewedDeal(existingStatus);
+            // Never overwrite the content or freshness of a human-reviewed deal
+            // with model-generated data. Reviewers own those updates.
+            if(isHumanVerified)continue;
             
             const dealData: Record<string, any> = {
               deal_hash: dealHash,
@@ -1066,7 +1047,6 @@ Deno.serve(async (req) => {
               food_deals: deal.food_deals,
               evidence_url: validatedEvidenceUrl,
               evidence_snippet: deal.evidence_snippet,
-              last_confirmed_at: now,
               last_seen_at: now,
               source_type: 'scraper',
               confidence_score: confidenceScore,
@@ -1088,28 +1068,14 @@ Deno.serve(async (req) => {
               .upsert(dealUpserts, { onConflict: 'deal_hash' });
             
             if (dealUpsertError) {
-              console.error(`Deal upsert failed for ${source.name}:`, dealUpsertError.message);
+              throw Error("Database write failed for restaurant deals");
             } else {
               console.log(`Batch upserted ${dealUpserts.length} deals for ${source.name}`);
             }
           }
           
-          // FIX #3: Mark unseen deals as outdated ONLY if not human-verified
-          if (seenHashes.length > 0 && existingDeals) {
-            const unseenDeals = existingDeals.filter(d => 
-              !seenHashes.includes(d.deal_hash) &&
-              d.verification_status !== 'verified' &&
-              d.verification_status !== 'community_verified'
-            );
-            
-            if (unseenDeals.length > 0) {
-              await supabase
-                .from("restaurant_deals")
-                .update({ verification_status: 'outdated', valid_to: now })
-                .in('id', unseenDeals.map(d => d.id));
-              console.log(`Marked ${unseenDeals.length} non-verified deals as outdated`);
-            }
-          }
+          // Absence in a limited crawl does not prove that a deal ended.
+          // Do not retire existing listings automatically on partial coverage.
         }
         
         // Update restaurant needs_review based on evidence quality (safe: only set true, never override existing true)
@@ -1122,28 +1088,17 @@ Deno.serve(async (req) => {
           console.log(`  ⚠ Restaurant marked needs_review: ${anyBadEvidence ? badEvidenceCount + ' bad snippets' : 'low confidence'}`);
         }
 
-        // Update job as complete
-        await supabase.from("restaurant_scrape_jobs").update({
-          status: 'complete',
-          extraction_result: extraction,
-          extraction_confidence: extraction.extraction_confidence?.overall,
-          completed_at: new Date().toISOString(),
-        }).eq('id', job?.id);
-
-        // Update source (FIX #1: 'now' is now in scope)
-        await supabase.from("sources").update({ 
-          last_fetched_at: now,
-          type: "scrape",
-          status: "active",
-          metadata: { 
-            ...(source.metadata || {}), 
-            scraper_version: "v9-evidence-validated",
-            pages_scraped: pagesScraped,
-            pdfs_extracted: pdfCount,
-            deals_found: extraction.deals?.length || 0,
-            bad_evidence_count: badEvidenceCount,
-          }
-        }).eq("id", source.id);
+        // Success means the source returned usable content and required
+        // writes completed. Leave the source type and editorial status intact.
+        const finish=await supabase.from("restaurant_scrape_jobs").update({
+          status:"complete",extraction_result:extraction,extraction_confidence:extraction.extraction_confidence?.overall,completed_at:new Date().toISOString(),error_message:null
+        }).eq("id",jobId).eq("started_at",now).select("id").maybeSingle();
+        if(finish.error||!finish.data)throw Error("Database write failed completing job");
+        const success=await supabase.from("sources").update({
+          last_successful_fetch_at:new Date().toISOString(),last_error_code:null,last_error_detail:null,
+          metadata:{...(source.metadata||{}),scraper_version:"v10-recovery",pages_scraped:pagesScraped,pdfs_extracted:pdfCount,deals_found:dealUpserts.length,bad_evidence_count:badEvidenceCount}
+        }).eq("id",source.id).eq("city_id","default").eq("last_fetched_at",now).select("id").maybeSingle();
+        if(success.error||!success.data)throw Error("Database write failed recording success");
 
         results.push({
           name: source.name,
@@ -1151,15 +1106,21 @@ Deno.serve(async (req) => {
           confidence: extraction.extraction_confidence?.overall,
           pages_scraped: pagesScraped,
           pdfs_found: pdfCount,
-          deals_found: extraction.deals?.length || 0,
+          deals_found: dealUpserts.length,
         });
 
         console.log(`✓ ${source.name}: ${extraction.deals?.length || 0} deals`);
         await new Promise(r => setTimeout(r, 300));
 
       } catch (err) {
-        console.error(`Error processing ${source.name}:`, err);
-        results.push({ name: source.name, success: false, error: String(err) });
+        const code=restaurantFailureCode(err);
+        console.error(`Restaurant source ${source.name}: ${code}`);
+        if(jobId){
+          const failed=await supabase.from("restaurant_scrape_jobs").update({status:"failed",completed_at:new Date().toISOString(),error_message:code}).eq("id",jobId).eq("started_at",now);
+          const marked=await supabase.from("sources").update({last_error_code:code,last_error_detail:code}).eq("id",source.id).eq("city_id","default").eq("last_fetched_at",now);
+          if(failed.error||marked.error)console.error("Restaurant failure bookkeeping incomplete");
+        }
+        results.push({name:source.name,success:false,error:code});
       }
     }
 
@@ -1176,9 +1137,8 @@ Deno.serve(async (req) => {
     });
 
     return new Response(JSON.stringify({
-      success: true,
-      processed: results.length,
-      successful: results.filter(r => r.success).length,
+      ...restaurantRunTotals(results),
+      idle: !results.length,
       total_deals: results.reduce((a, b) => a + (b.deals_found || 0), 0),
       results,
     }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });

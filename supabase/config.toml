@@ -305,3 +305,7 @@ verify_jwt = false
 # Public request/confirmation endpoint; server bot validation, rate caps and one-time proof.
 [functions.brief-subscribe]
 verify_jwt = false
+
+[functions.restaurant-source-probe]
+# Existing requireAdmin verifies service-role or authenticated admin.
+verify_jwt = false
