@@ -28,6 +28,10 @@ jobs:
         run: ./node_modules/.bin/vite build
       - name: Install Chromium
         run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Standalone agency concept browser audit
+        env:
+          BRIEF_SCREENSHOT_DIR: ${{ runner.temp }}/brief-screenshots
+        run: ./node_modules/.bin/tsx scripts/agency-concept-audit.ts
       - name: SSR and mobile layout audit
         env:
           AUDIT_BASE_URL: http://127.0.0.1:4173
