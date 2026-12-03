@@ -177,8 +177,10 @@ async function main() {
           // Interaction smoke checks, not just SSR/layout inspection.
           // These only change browser-local state and never write production data.
           if (route === '/') {
+            await page.getByRole('navigation',{name:'Browse town sections'}).getByRole('button',{name:'Explore',exact:true}).click()
             const question = page.locator('#know-the-lake')
             await question.waitFor({ state: 'visible', timeout: 15000 })
+            await page.waitForFunction(()=>new URLSearchParams(location.search).get('section')==='explore')
             const choices = question.getByRole('button')
             if (await choices.count() !== 3) throw new Error('Expected three daily question choices')
             await choices.first().click()
@@ -330,27 +332,49 @@ async function main() {
         }
       }
       if (new URL(base).hostname==='127.0.0.1' && process.env.BRIEF_TEST_CONVERSIONS==='1') {
-        let stage='town homepage'
+        let stage='town homepage hydration'
         try {
           await page.goto(base+'/',{waitUntil:'domcontentloaded'})
           const discover=page.locator('#discover')
+          const search=discover.locator('input[data-ready="true"]')
+          await search.waitFor()
           await discover.getByRole('heading',{name:'Around town.',exact:true}).waitFor()
-          await discover.getByRole('link',{name:/Today around town/}).waitFor()
-          await discover.getByRole('link',{name:/Our community/}).waitFor()
-          await discover.getByRole('link',{name:'Share something local',exact:true}).waitFor()
-          const search=discover.getByRole('searchbox',{name:'Find local information'})
+          const townNav=page.getByRole('navigation',{name:'Browse town sections'})
+          stage='live panel'
+          await townNav.getByRole('button',{name:'Live',exact:true}).click()
+          await page.locator('#town-live').waitFor({state:'visible'})
+          if(await page.locator('#latest').isVisible())throw Error('Latest was not hidden on mobile')
+          stage='later panel'
+          await townNav.getByRole('button',{name:'Later',exact:true}).click()
+          await page.locator('#town-later').waitFor({state:'visible'})
+          await page.locator('#town-later').getByRole('link',{name:/This weekend/}).waitFor()
+          stage='explore panel'
+          await townNav.getByRole('button',{name:'Explore',exact:true}).click()
+          const explore=page.locator('#town-explore')
+          await explore.waitFor({state:'visible'})
+          await explore.getByRole('heading',{name:'The community notebook',exact:true}).waitFor()
+          await explore.getByRole('region',{name:'Daily local discoveries'}).waitFor()
+          const layout=await page.evaluate('('+AUDIT_FN+')()')
+          if(layout.pageScrollsSideways||layout.offenders.length)throw Error('Explore overflows on phone')
+          stage='latest panel'
+          await townNav.getByRole('button',{name:'Latest',exact:true}).click()
+          await page.locator('#latest').waitFor({state:'visible'})
+          await page.getByRole('region',{name:'Daily local discoveries'}).waitFor()
+          stage='topic search'
           await search.fill('fish fry')
           await discover.getByRole('link',{name:/^Fish fry/}).waitFor()
           await discover.getByRole('button',{name:'Clear local search'}).click()
-          await discover.getByRole('link',{name:/Local shops & services/}).waitFor()
+          await search.waitFor()
           stage='directory search handoff'
           await search.fill('Test Bakery')
           await discover.getByRole('link',{name:/^Search local businesses for/}).click()
-          await page.getByRole('searchbox',{name:'Search local businesses'}).waitFor()
-          if(await page.getByRole('searchbox',{name:'Search local businesses'}).inputValue()!=='Test Bakery')throw Error('Directory did not preserve homepage search')
-          console.log('['+vp.name+'] town homepage, discovery search and directory handoff: passed')
+          const directorySearch=page.getByRole('searchbox',{name:'Search local businesses'})
+          await directorySearch.waitFor()
+          await page.waitForFunction(()=>new URLSearchParams(location.search).get('q')==='Test Bakery')
+          if(await directorySearch.inputValue()!=='Test Bakery')throw Error('Directory did not preserve homepage search')
+          console.log('['+vp.name+'] town tabs, local discoveries, topic search and directory handoff: passed')
         } catch(e) {
-          console.log('['+vp.name+'] ERROR town discovery ('+stage+'): '+e.message.split('\n')[0])
+          console.log('['+vp.name+'] ERROR town discovery ('+stage+'): '+e.message.slice(0,1200))
           failures.push({vp:vp.name,route:'town-discovery',error:e.message})
         }
       }

@@ -1,23 +1,23 @@
 import { discoveryPath,eventGuide } from "@/lib/eventGuide";
 import LocalDiscovery from "@/components/LocalDiscovery";
+import TownDiscoveries from "@/components/TownDiscoveries";
+import TownSectionNav from "@/components/TownSectionNav";
+import { resolveTownSection, type TownSection } from "@/lib/townExperience";
 import type {EventRow} from "@/lib/eventUtils";
 import { SHORE_PATH_MAP_MILES } from "@/lib/shorePathPlanning";
 import { useState, useEffect, useRef } from "react";
 import { getSiteOrigin } from "@/lib/cityId";
 import { useQuery } from "@tanstack/react-query";
-import { useSearchParams, Link } from "@/lib/router-compat";
+import { useSearchParams, useLocation, Link } from "@/lib/router-compat";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ScrollableContainer } from "@/components/ui/ScrollableContainer";
 import { toast } from "sonner";
 import PageShell from "@/components/PageShell";
 import { StoryCard } from "@/components/StoryCard";
 import WeatherWidget from "@/components/WeatherWidget";
 import LiveIncidentsSidebar, { useIncidentStatus } from "@/components/LiveIncidentsSidebar";
-import NightlifeWidget from "@/components/NightlifeWidget";
 import HappeningTodayWidget from "@/components/HappeningTodayWidget";
-import ComingUpRail from "@/components/ComingUpRail";
 import EditorialLaterRail from "@/components/EditorialLaterRail";
 import RightRailTemporal from "@/components/RightRailTemporal";
 import GinaNeighborCard from "@/components/GinaNeighborCard";
@@ -71,13 +71,8 @@ const LiveColumnHeader = () => {
   }[presentation];
   return (
     <div className="mb-4">
-      <div className="bg-slate-800 text-white px-3 py-2.5 mb-3 rounded-xs">
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] font-mono uppercase tracking-widest">[RIGHT NOW]</span>
-          <span className={`w-1.5 h-1.5 ${display.dot}`} />
-          <span className={`text-[10px] font-mono uppercase ${display.color}`}>{display.label}</span>
-        </div>
-      </div>
+      <div className="mb-3 border-b-2 border-[#526d60] pb-3"><h2 className="font-display text-2xl font-bold text-[#273e39]">Live</h2><p className="mt-1 text-sm text-[#59655b]">Right now around town</p></div>
+      <div className="mb-2 inline-flex items-center gap-2 rounded-md bg-slate-800 px-3 py-2"><span className={`h-2 w-2 shrink-0 rounded-full ${display.dot}`} /><span className={`text-xs ${display.color}`}>{display.label}</span></div>
       <p className="text-[10px] font-mono text-slate-500 uppercase tracking-wider">
         {dataUpdatedAt && presentation !== "checking" && presentation !== "unavailable"
           ? `Listings checked ${new Date(dataUpdatedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" })} CT`
@@ -228,7 +223,16 @@ const LakeGenevaV2 = () => {
   const isMobile = useIsMobile();
   
   // View mode state for merged V1 features
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const section = resolveTownSection(searchParams.get("section"), location.hash);
+  const selectSection = (next: TownSection) => {
+    const params = new URLSearchParams(searchParams);
+    params.set("section", next);
+    setSearchParams(params, { replace: true });
+    if (next === "latest") setViewMode("all");
+    document.getElementById("town-sections")?.scrollIntoView({ block: "start", behavior: "instant" });
+  };
   const [activeCategory, setActiveCategory] = useState<'all' | string>('all');
   const [viewMode, setViewMode] = useState<'all' | 'topic' | 'recent'>('all');
   const [newUpdatesCount, setNewUpdatesCount] = useState(0);
@@ -238,6 +242,13 @@ const LakeGenevaV2 = () => {
   useEffect(() => {
     getReferralSource();
   }, []);
+
+  useEffect(() => {
+    const anchor = location.hash.replace(/^#/, "");
+    if (section === "explore" && ["know-the-lake", "community", "town-explore"].includes(anchor)) {
+      requestAnimationFrame(() => document.getElementById(anchor)?.scrollIntoView({ block: "start" }));
+    }
+  }, [section, location.hash]);
 
   // Deep linking: handle ?category=events URL params
   useEffect(() => {
@@ -258,7 +269,8 @@ const LakeGenevaV2 = () => {
 
   // Query sponsor
   const { data: sponsor } = useQuery({
-    queryKey: ["public-sponsor"],
+    queryKey: ["public-sponsor", cityId],
+    enabled: cityId === "default",
     queryFn: async () => {
       const today = new Date().toISOString().split("T")[0];
       const { data, error } = await supabase
@@ -301,7 +313,8 @@ const LakeGenevaV2 = () => {
 
   // Query real estate market data
   const { data: marketData } = useQuery({
-    queryKey: ["market-data"],
+    queryKey: ["market-data", cityId],
+    enabled: cityId === "default",
     queryFn: async () => {
       const { data, error } = await supabase
         .from("real_estate_metrics")
@@ -463,12 +476,13 @@ const LakeGenevaV2 = () => {
       <LocalDiscovery stories={stories} />
       {/* Three-Column Layout - Full width responsive with generous spacing */}
       <div className="mx-auto w-full max-w-[1500px] px-4 sm:px-6 xl:px-8 pb-6">
-        <div className="grid grid-cols-1 xl:grid-cols-[260px_1fr_260px] 2xl:grid-cols-[300px_1fr_300px] gap-6">
+        <TownSectionNav active={section} onChange={selectSection} />
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[250px_minmax(0,1fr)_270px] 2xl:grid-cols-[280px_minmax(0,1fr)_300px]">
           
           {/* ========== LEFT COLUMN: LIVE (LOCKED) ========== */}
-          <aside className="hidden xl:block border-r border-slate-200">
-            <div className="sticky top-20">
-              <ScrollableContainer className="space-y-4 max-h-[calc(100vh-6rem)] overflow-y-auto pr-4">
+          <aside id="town-live" aria-label="Live — right now" className={(section === "live" ? "block" : "hidden xl:block") + " min-w-0 xl:border-r xl:border-[#ded9cb]"}>
+            <div className="xl:sticky xl:top-[90px]">
+              <div className="space-y-4 xl:max-h-[calc(100vh-100px)] xl:overflow-y-auto xl:pr-4">
                 {/* LIVE Header with dynamic indicator */}
                 <LiveColumnHeader />
 
@@ -480,6 +494,7 @@ const LakeGenevaV2 = () => {
                 
                 {/* Live Incidents */}
                 <LiveIncidentsSidebar />
+                <HappeningTodayWidget />
 
                 {cityId === "default" && <GinaNeighborCard />}
 
@@ -496,28 +511,36 @@ const LakeGenevaV2 = () => {
 
                 {/* Market snapshot — keeps Gina's real-estate angle in the left rail */}
                 {cityId === "default" && <LakeGenevaByNumbers />}
-              </ScrollableContainer>
+              </div>
             </div>
           </aside>
 
           {/* ========== CENTER COLUMN: LATEST (SCROLLABLE) ========== */}
-          <section aria-label="Local briefing and community" className="min-w-0 w-full px-0 sm:px-2 xl:px-8">
-            {/* Mobile: LIVE section */}
-            <div className="xl:hidden mb-8">
-              <LiveColumnHeader />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
-                <div className="bg-white rounded-xs border border-slate-200 p-3">
-                  <WeatherWidget />
+          <div className={(section === "latest" || section === "explore" ? "block" : "hidden xl:block") + " min-w-0"}>
+            {section === "explore" ? (
+              <section id="town-explore" aria-label="Explore your hometown" className="scroll-mt-24 min-w-0">
+                <div className="mb-5 border-b-2 border-[#8b7964] pb-3">
+                  <h2 className="font-display text-2xl font-bold text-[#273e39]">Explore your hometown</h2>
+                  <p className="mt-1 text-sm leading-relaxed text-[#59655b]">Local favorites, stories and everyday discoveries.</p>
                 </div>
-                <LiveIncidentsSidebar />
-              </div>
-            </div>
-
+                <div className="mb-5 grid grid-cols-2 gap-2">
+                  {[{label:"Food & drink",path:"/eats"},{label:"Local shops & services",path:"/directory"},{label:"Things to do",path:"/events"},{label:"Local jobs",path:"/jobs"},{label:"Local offers",path:"/deals"},{label:"Our community",path:"/community/local-love"},...(cityId==="default"?[{label:"History & local guides",path:"/guides"},{label:"Life around the lake",path:"/guides/lake-geneva-shore-path"}]:[])].map(item=><Link key={item.path} to={item.path} className="flex min-h-12 items-center rounded-lg border border-[#ded9cb] bg-[#fffdf8] px-3 py-2 text-sm font-semibold text-[#405c4d] hover:bg-[#e9eee6]">{item.label}</Link>)}
+                </div>
+                <TownDiscoveries full />
+                <div id="community" className="scroll-mt-24">
+                  <BusinessStoryBlock />
+                  <CommunityDeskBlock />
+                  {cityId === "default" && <><LakeBeatLine /><HistoryTodayBlock /><ShorePathRegisterBlock /></>}
+                </div>
+                <NowHiringWidget />
+              </section>
+            ) : (
+          <section aria-label="Latest — around town" className="min-w-0 w-full">
             {/* LATEST Header - L-L-L mnemonic consistency */}
-            <div id="latest" className="scroll-mt-4 pb-3 border-b-2 border-[#526d60] mb-6">
+            <div id="latest" className="scroll-mt-24 pb-3 border-b-2 border-[#526d60] mb-4">
               <div className="flex items-baseline justify-between">
-                <h2 className="font-display text-2xl font-bold text-[#273e39]">Around town news</h2>
-                <span className="text-xs text-slate-600">Local briefing</span>
+                <h2 className="font-display text-2xl font-bold text-[#273e39]">Latest</h2>
+                <span className="text-xs text-[#59655b]">Around town</span>
               </div>
               <p className="text-[10px] font-mono text-slate-500 mt-1">
                 What locals should know · {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()}
@@ -543,6 +566,14 @@ const LakeGenevaV2 = () => {
                 );
               })()}
             </div>
+
+            {/* The daily edition is independent of the live feed. Even when
+                there are no stories or a feed request fails, keep this entry point. */}
+            {viewMode === 'all' && (
+              <TodaysBriefBlock stories={stories.slice(0, 12)} storiesLoading={storiesLoading} storiesFailed={!!storiesError} />
+            )}
+
+            {viewMode === "all" && <TownDiscoveries onExplore={() => selectSection("explore")} />}
 
             {/* AT-A-GLANCE: Quick-scan bullet list (V1 feature) */}
             {!storiesLoading && stories.length > 0 && (() => {
@@ -606,7 +637,7 @@ const LakeGenevaV2 = () => {
 
             {/* VIEW MODE TOGGLE - sticky (V1 feature) */}
 
-            <div className="sticky top-[73px] z-20 bg-background py-3 border-b border-slate-200 mb-6">
+            <div className="bg-[#f7f4ed] py-3 border-b border-[#ded9cb] mb-6">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 {/* Desktop: Toggle Pills */}
                 {!isMobile ? (
@@ -721,12 +752,6 @@ const LakeGenevaV2 = () => {
             </div>
 
 
-            {/* The daily edition is independent of the live feed. Even when
-                there are no stories or a feed request fails, keep this entry point. */}
-            {viewMode === 'all' && (
-              <TodaysBriefBlock stories={stories.slice(0, 12)} storiesLoading={storiesLoading} storiesFailed={!!storiesError} />
-            )}
-
             {/* Lead stories - pyramid: first full-width, second+third side by side */}
             {/* Show pyramid only in 'all' mode, hide in 'recent' mode for pure chronological */}
             {!storiesLoading && filteredStories.length > 0 && viewMode !== 'recent' && viewMode !== 'topic' && (
@@ -805,39 +830,10 @@ const LakeGenevaV2 = () => {
               <div className="border-t border-border mb-6" />
             )}
 
-            {/* Make plans and meet your neighbors, even if the news feed is quiet. */}
-            {viewMode === 'all' && (
-              <>
-                <div className="xl:hidden mb-6 p-4 bg-[#fffdf8] border border-[#ded9cb] rounded-xl">
-              <div className="flex items-baseline justify-between mb-4">
-                <span className="font-display text-lg font-semibold text-slate-900">Make a little time for town</span>
-                <Link to="/events" className="inline-flex min-h-11 items-center text-sm font-medium text-blue-700 hover:underline">All events →</Link>
-              </div>
-              {/* Mobile plans block: the nightlife-only "Tonight" query is empty most
-                  weekdays, so mobile always read "Nothing scheduled tonight". Use the
-                  same temporal rail as desktop (Tonight → Weekend → Next Week) which
-                  self-hides empty sections, and only fall back to the nightlife widget
-                  when there is genuinely nothing on the calendar. */}
-              <RightRailTemporal fallback={<NightlifeWidget tonightOnly />} />
-            </div>
-                <div className="hidden xl:block"><HappeningTodayWidget /></div>
-                <div id="community" className="scroll-mt-4">
-                  <BusinessStoryBlock />
-                  <CommunityDeskBlock />
-                  {cityId === "default" && <>
-                    <LakeBeatLine />
-                    <HistoryTodayBlock />
-                    <ShorePathRegisterBlock />
-                  </>}
-                </div>
-              </>
-            )}
-
-            {/* COMING UP — Tonight / This Weekend / Next Week */}
-            {viewMode === 'all' && <ComingUpRail />}
+            {viewMode === "all" && <button type="button" onClick={() => selectSection("explore")} className="mb-6 flex min-h-12 w-full items-center justify-between rounded-lg border border-[#ded9cb] bg-[#fffdf8] px-4 py-3 text-left text-sm font-semibold text-[#405c4d] hover:bg-[#e9eee6]">Read the community notebook <span aria-hidden="true">→</span></button>}
 
             {/* Sponsor Section */}
-            {sponsor && viewMode === 'all' && (
+            {cityId === 'default' && sponsor && viewMode === 'all' && (
               <div className="mb-8">
                 <PresentedBySectionCompact sponsor={sponsor} marketData={marketData} />
               </div>
@@ -1153,61 +1149,39 @@ const LakeGenevaV2 = () => {
               </div>
             ) : null}
 
-            {/* Now Hiring (moved to bottom of TODAY) */}
-            <div className="mt-10">
-              <NowHiringWidget />
-            </div>
-
-            {/* Subscribe Section */}
-            <section id="subscribe" className="mt-14 py-12 border-t border-border">
-              <div className="max-w-md mx-auto text-center">
-                <h2 className="text-xl font-semibold text-foreground mb-2">Get the Brief in your inbox</h2>
-                <p className="text-sm text-muted-foreground mb-5">
-                  Local stories and weekend plans, delivered free to your inbox.
-                </p>
-                <BriefSubscribeForm placement="v2-footer" />
-              </div>
-            </section>
           </section>
+            )}
+          </div>
 
-          {/* ========== RIGHT COLUMN: LATER (LOCKED) ========== */}
-          <aside className="hidden xl:block border-l border-slate-200">
-            <div className="sticky top-20">
-              <ScrollableContainer className="space-y-4 max-h-[calc(100vh-6rem)] overflow-y-auto pl-4">
-                {/* LATER Header - Commit B: amber accent for Plans */}
-                <div className="pb-3 border-b-2 border-amber-500 mb-4">
-                  <div className="flex items-baseline justify-between">
-                    <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-foreground">LATER</h2>
-                    <span className="text-[10px] font-mono text-amber-700 uppercase">[PLANS]</span>
-                  </div>
-                  <p className="text-[10px] font-mono text-muted-foreground mt-1 uppercase">What's worth looking forward to</p>
+          {/* Later is the planning column on desktop and a dedicated panel on phones. */}
+          <aside id="town-later" aria-label="Later — make a plan" className={(section === "later" ? "block" : "hidden xl:block") + " min-w-0 xl:border-l xl:border-[#ded9cb]"}>
+            <div className="xl:sticky xl:top-[90px]">
+              <div className="space-y-4 xl:max-h-[calc(100vh-100px)] xl:overflow-y-auto xl:pl-4">
+                <div className="mb-4 border-b-2 border-[#ad865c] pb-3">
+                  <h2 className="font-display text-2xl font-bold text-[#273e39]">Later</h2>
+                  <p className="mt-1 text-sm text-[#59655b]">Make a plan</p>
                 </div>
-
-                {/* Sprint 2: strict temporal flow — Tonight → Weekend → Next Week → Worth a Look */}
+                <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
+                  <Link to="/events?when=weekend" className="flex min-h-11 items-center rounded-lg border border-[#ded9cb] bg-[#fffdf8] px-3 text-sm font-semibold text-[#765b48] hover:bg-[#f3efe5]">This weekend →</Link>
+                  <Link to="/events?category=music" className="flex min-h-11 items-center rounded-lg border border-[#ded9cb] bg-[#fffdf8] px-3 text-sm font-semibold text-[#765b48] hover:bg-[#f3efe5]">Live music →</Link>
+                  {cityId === "default" && <Link to="/eats/fish-fry" className="flex min-h-11 items-center rounded-lg border border-[#ded9cb] bg-[#fffdf8] px-3 text-sm font-semibold text-[#765b48] hover:bg-[#f3efe5]">Friday fish fry →</Link>}
+                  <Link to="/saved" className="flex min-h-11 items-center rounded-lg border border-[#ded9cb] bg-[#fffdf8] px-3 text-sm font-semibold text-[#765b48] hover:bg-[#f3efe5]">My plans →</Link>
+                </div>
                 <RightRailTemporal />
                 <EditorialLaterRail />
-              </ScrollableContainer>
+                <Link to="/submit?kind=event" className="inline-flex min-h-11 items-center text-sm font-semibold text-[#405c4d] hover:underline">Have an event to share? →</Link>
+              </div>
             </div>
           </aside>
         </div>
 
-        {/* Mobile: LATER section */}
-        <div className="xl:hidden mt-10 pt-6 border-t border-slate-200">
-          <div className="pb-3 border-b-2 border-amber-500 mb-4">
-            <div className="flex items-baseline justify-between">
-              <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-foreground">LATER</h2>
-              <span className="text-[10px] font-mono text-amber-700 uppercase">[PLANS]</span>
-            </div>
-            <p className="text-[10px] font-mono text-muted-foreground mt-1 uppercase">What's worth looking forward to</p>
-          </div>
-          <RightRailTemporal />
-          <EditorialLaterRail />
-          <div className="mt-6 grid gap-4 sm:grid-cols-2">
-            <GinaNeighborCard />
-            <LakeGenevaByNumbers />
-          </div>
-        </div>
-
+        <section id="subscribe" className="mx-auto mt-8 max-w-xl scroll-mt-24 rounded-xl border border-[#ded9cb] bg-[#fffdf8] px-5 py-7 text-center sm:px-8">
+          <p className="text-xs font-semibold text-[#9b5948]">A little note from home</p>
+          <h2 className="mt-1 font-display text-2xl font-bold text-[#273e39]">Get the Brief in your inbox</h2>
+          <p className="mt-2 mb-5 text-sm leading-relaxed text-[#59655b]">Local stories and weekend plans, delivered free to your inbox.</p>
+          <BriefSubscribeForm placement="v2-footer" />
+        </section>
+        
         {/* Reader mailbox — suggestion box */}
         <div className="mt-12">
           <SuggestionBoxCard />
