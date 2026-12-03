@@ -1,4 +1,6 @@
-import { Link } from "@/lib/router-compat";
+import { Link,useSearchParams } from "@/lib/router-compat";
+import PublicBusinessStories from "@/components/PublicBusinessStories";
+import {useCityConfig} from "@/hooks/useCityConfig";
 import { PublicHeader } from "@/components/PublicHeader";
 import { PageMeta } from "@/components/PageMeta";
 import { breadcrumbJsonLd } from "@/lib/seo/jsonLd";
@@ -29,11 +31,13 @@ const businesses: Entry[] = [
  * gives those pages a parent and an internal link path from /guides.
  */
 export default function BusinessesIndex() {
+  const city=useCityConfig(),[params]=useSearchParams(),story=params.get("story"),pilot=city.id==="default";
   return (
     <div className="min-h-screen bg-stone-50">
       <PageMeta
-        title="Lake Geneva Local Businesses — Hours, Addresses & What They're For"
-        description="Straight answers on the Lake Geneva places people look up most: the Piggly Wiggly at Geneva Square, Bruno's Liquors on Broad Street, and Yogeeze downtown."
+        title={`${city.city_name} Local Businesses — From Main Street`}
+        description={`Discover local businesses and approved community stories in ${city.city_name}.`}
+        noindex={story!==null}
         path="/businesses"
         jsonLd={[
           breadcrumbJsonLd([
@@ -44,7 +48,7 @@ export default function BusinessesIndex() {
             "@context": "https://schema.org",
             "@type": "ItemList",
             name: "Lake Geneva local businesses",
-            itemListElement: businesses.map((b, i) => ({
+            itemListElement: (pilot?businesses:[]).map((b, i) => ({
               "@type": "ListItem",
               position: i + 1,
               name: b.title,
@@ -61,7 +65,7 @@ export default function BusinessesIndex() {
           <span className="text-slate-900">Local businesses</span>
         </nav>
         <h1 className="font-display text-3xl sm:text-4xl text-slate-900 tracking-tight">
-          Lake Geneva local businesses
+          {city.city_name} local businesses
         </h1>
         <p className="mt-3 text-slate-700 max-w-2xl">
           Where to go, when they're open, and what people around here actually
@@ -70,7 +74,8 @@ export default function BusinessesIndex() {
         </p>
 
         <Link to="/directory" className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-700">Browse all local businesses →</Link>
-        <h2 className="mt-8 font-display text-xl font-semibold text-slate-900">Featured local guides</h2>
+        <PublicBusinessStories storyParam={story}/>
+        {pilot&&story===null&&<><h2 className="mt-8 font-display text-xl font-semibold text-slate-900">Featured local guides</h2>
         <ul className="mt-4 space-y-4">
           {businesses.map((b) => (
             <li key={b.path} className="rounded-lg border border-stone-200 bg-white p-5">
@@ -83,12 +88,12 @@ export default function BusinessesIndex() {
               <p className="mt-1 text-sm text-slate-700">{b.blurb}</p>
             </li>
           ))}
-        </ul>
+        </ul></>}
 
         <p className="mt-10 text-sm text-slate-600">
           Looking for something bigger?{" "}
           <Link to="/guides" className="text-blue-700 hover:underline">
-            Browse the Lake Geneva guides
+            Browse local guides
           </Link>
           .
         </p>

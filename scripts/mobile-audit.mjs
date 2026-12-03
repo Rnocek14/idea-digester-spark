@@ -518,7 +518,60 @@ async function main() {
           await page.getByRole('button',{name:'Send notice for review',exact:true}).click()
           await page.getByText('Notice request received for editorial review.',{exact:true}).waitFor()
           if(sentNotice?.kind!=='tip'||!sentNotice?.body?.startsWith('Neighborhood board · fundraiser\n'))throw Error('Notice did not enter the private tip workflow')
-          console.log('['+vp.name+'] resident flow, public sharing, personal favorites, passport, weekend, photos and private notice intake: passed')
+          stage='private business update'
+          sentNotice=null
+          await page.goto(base+'/submit?kind=tip&topic=business',{waitUntil:'domcontentloaded'})
+          await page.locator('form[data-ready="true"]').getByLabel('Business name',{exact:true}).fill('Fixture Lakeside Cafe')
+          await page.locator('#tip-body').fill('A fictional fixture for a new seasonal menu.')
+          await page.getByRole('button',{name:'Send business update',exact:true}).click()
+          await page.getByText('Business update received for editorial review.',{exact:true}).waitFor()
+          if(sentNotice?.kind!=='tip'||!sentNotice?.body?.startsWith('Business update: Fixture Lakeside Cafe\n'))throw Error('Business update did not enter private intake')
+          stage='approved business story sharing'
+          const publicStoryId='11111111-1111-4111-8111-111111111111'
+          const publishedFixture={id:publicStoryId,business_id:'55555555-5555-4555-8555-555555555555',business_name:'Test Lakeside Cafe',story_type:'seasonal_update',headline:'A fixture story from Main Street',body:'A reviewed public fixture story about a local business.',photo_url:null,source_citation:'Reviewed fixture source',published_at:new Date(Date.now()-3600000).toISOString()}
+          let publicStoryReads=0
+          await page.route('**/functions/v1/public-business-stories**',async route=>{
+            const req=route.request(),cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'POST,OPTIONS','content-type':'application/json'}
+            if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
+            const payload=req.postDataJSON()
+            if(payload.city_id!=='default')throw Error('Public stories query lacks city scope')
+            publicStoryReads++
+            const rows=(!payload.id||payload.id===publicStoryId)&&(!payload.business_id||payload.business_id===publishedFixture.business_id)?[publishedFixture]:[]
+            return route.fulfill({status:200,headers:cors,body:JSON.stringify({stories:rows})})
+          })
+          await page.goto(base+'/businesses?story='+publicStoryId,{waitUntil:'domcontentloaded'})
+          await page.getByRole('heading',{name:publishedFixture.headline,exact:true}).waitFor()
+          await page.getByText(publishedFixture.body,{exact:true}).waitFor()
+          await page.getByRole('button',{name:'Share this story',exact:true}).waitFor()
+          stage='branded graphic export'
+          const kit=page.getByRole('region',{name:'Feature sharing kit'})
+          await kit.getByRole('button',{name:/Show a little hometown pride/}).click()
+          await kit.getByRole('button',{name:'Create graphic',exact:true}).click()
+          const art=kit.locator('img[data-feature-graphic]')
+          await art.waitFor()
+          await art.evaluate(img=>img.decode())
+          if(await art.evaluate(img=>img.naturalWidth!==1080||img.naturalHeight!==1350))throw Error('Wrong portrait graphic dimensions')
+          const download=kit.getByRole('link',{name:'Save PNG',exact:true})
+          if(!/brief-test-lakeside-cafe-portrait\.png$/.test(await download.getAttribute('download')))throw Error('Wrong graphic filename')
+          if(!(await download.getAttribute('href')).startsWith('blob:'))throw Error('Not a generated image asset')
+          if(screenshotDir)await kit.screenshot({path:join(screenshotDir,vp.name+'-feature-sharing.png'),animations:'disabled'})
+          await kit.getByRole('button',{name:/Story 1080/}).click()
+          await kit.getByRole('button',{name:'Create graphic',exact:true}).click()
+          await art.waitFor();await art.evaluate(img=>img.decode())
+          if(await art.evaluate(img=>img.naturalHeight!==1920))throw Error('Wrong story graphic dimensions')
+          await kit.getByRole('button',{name:'Copy feature caption',exact:true}).click()
+          await kit.getByRole('status').filter({hasText:/Feature caption copied|Select the caption below/}).waitFor()
+          stage='approved business story sharing'
+          await page.getByRole('button',{name:'Copy share caption',exact:true}).click()
+          await page.getByRole('status').filter({hasText:/Share caption copied|Copy the caption below/}).waitFor()
+          await page.getByRole('link',{name:'Find Test Lakeside Cafe in the directory →',exact:true}).click()
+          await page.getByRole('heading',{name:'Test Lakeside Cafe',exact:true}).waitFor()
+          await page.getByRole('region',{name:'Published business stories'}).getByRole('heading',{name:publishedFixture.headline,exact:true}).waitFor()
+          await page.goto(base+'/businesses?story=22222222-2222-4222-8222-222222222222',{waitUntil:'domcontentloaded'})
+          await page.getByText('This story is unavailable or no longer published.',{exact:true}).waitFor()
+          if(await page.getByText(publishedFixture.body,{exact:true}).count())throw Error('Unrelated story on focused page')
+          if(publicStoryReads<3)throw Error('Public story fixtures were not queried')
+          console.log('['+vp.name+'] resident flow, community features, private business intake and approved story sharing: passed')
         } catch(e) {
           console.log('['+vp.name+'] ERROR town discovery ('+stage+'): '+e.message.slice(0,1200))
           failures.push({vp:vp.name,route:'town-discovery',error:e.message})

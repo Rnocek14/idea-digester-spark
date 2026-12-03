@@ -309,3 +309,7 @@ verify_jwt = false
 [functions.restaurant-source-probe]
 # Existing requireAdmin verifies service-role or authenticated admin.
 verify_jwt = false
+
+[functions.public-business-stories]
+# Explicit public-only field projection; no writes or privileged input.
+verify_jwt = false
