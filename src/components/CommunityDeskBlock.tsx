@@ -4,7 +4,7 @@ import KnowTheLake from "@/components/KnowTheLake";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@/lib/router-compat";
 import { supabase } from "@/integrations/supabase/client";
-import { Heart, Mic, PenSquare } from "lucide-react";
+import { Heart, Mic, PenSquare, Store, ArrowRight } from "lucide-react";
 
 type Love = {
   id: string;
@@ -49,39 +49,37 @@ export default function CommunityDeskBlock() {
     staleTime: 5*60*1000, retry:1,
   });
   const love=data?.love,voice=data?.voice;
-  const placeholder=isPending?"Checking the Community Desk…":isError?"This section is temporarily unavailable.":"Be the first to share a note.";
+  const placeholder=isPending?"Checking for community stories…":isError?"This section is temporarily unavailable.":"Be the first to share a note.";
   return (
-    <section className="mb-8 rounded-md border border-slate-200 bg-white overflow-hidden">
-      <header className="flex items-center justify-between px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-        <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-slate-800">
-          Community Desk
-        </h2>
+    <section className="mb-6 overflow-hidden rounded-xl border border-[#ded9cb] bg-[#fffdf8]">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e3ded2] bg-[#f3efe5] px-4 py-3 sm:px-5">
+        <div><p className="text-xs font-semibold text-[#68736a]">From our neighbors</p><h2 className="mt-1 font-display text-xl font-bold text-[#273e39]">The community notebook</h2></div>
         <Link
           to="/submit"
-          className="text-[11px] font-mono uppercase tracking-wider text-slate-600 hover:text-slate-900"
+          className="inline-flex min-h-11 items-center text-sm font-semibold text-[#405c4d] hover:underline"
         >
           Share something →
         </Link>
       </header>
 
       {isError && <div role="status" className="flex items-center justify-between gap-2 px-4 py-2 text-xs text-slate-600"><span>We couldn't load community stories.</span><button type="button" onClick={()=>void refetch()} className="min-h-9 underline">Try again</button></div>}
-      <div className="grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+      <div className="grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#e3ded2]">
         {/* Local Love */}
         <Link
           to="/community/local-love"
-          className="block p-4 hover:bg-rose-50/40 transition-colors group"
+          className="block p-4 sm:p-5 hover:bg-[#f8f3e9] transition-colors group"
         >
-          <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-rose-700">
-            <Heart className="h-3 w-3" /> Local Love
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#9b5948]">
+            <Heart className="h-4 w-4" /> A little local love
           </div>
           {love ? (
             <>
               {love.subject_name && (
-                <p className="text-sm font-semibold text-slate-900 mt-2 leading-snug">
+                <p className="font-display text-lg font-semibold text-[#273e39] mt-2 leading-snug">
                   {love.subject_name}
                 </p>
               )}
-              <p className="text-sm text-slate-700 mt-1 leading-relaxed line-clamp-3">
+              <p className="text-sm text-[#505a52] mt-1 leading-relaxed line-clamp-3">
                 {love.body}
               </p>
               <p className="text-[11px] text-slate-500 mt-2">
@@ -98,10 +96,10 @@ export default function CommunityDeskBlock() {
         {/* Voice */}
         <Link
           to="/community/voices"
-          className="block p-4 hover:bg-slate-50 transition-colors group"
+          className="block p-4 sm:p-5 hover:bg-[#f4f5ed] transition-colors group"
         >
-          <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-700">
-            <Mic className="h-3 w-3" /> Community Voice
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#526d60]">
+            <Mic className="h-4 w-4" /> Around the neighborhood
           </div>
           {voice ? (
             <>
@@ -126,8 +124,9 @@ export default function CommunityDeskBlock() {
       </div>
 
       <KnowTheLake cityId={cityId} />
-      <div className="px-4 py-3 bg-stone-50 border-t border-slate-200 flex items-center justify-between gap-3 flex-wrap">
-        <div><p className="text-sm font-medium text-slate-900">This is your town, too.</p><p className="text-xs text-slate-600">Reader notes are reviewed before publication.</p></div>
+      <div className="border-t border-[#e3ded2] px-4 py-4 sm:px-5"><div className="flex items-start gap-3"><Store className="mt-1 h-5 w-5 shrink-0 text-[#526d60]" aria-hidden="true"/><div className="min-w-0 flex-1"><h3 className="font-display text-lg font-semibold text-[#273e39]">From Main Street</h3><p className="mt-1 text-sm leading-relaxed text-[#505a52]">Discover the shops, restaurants and people behind our local businesses.</p><div className="mt-2 flex flex-wrap gap-x-4"><Link to="/directory" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[#405c4d] hover:underline">Find local businesses <ArrowRight className="h-3.5 w-3.5"/></Link><Link to="/submit?kind=tip&topic=business" className="inline-flex min-h-11 items-center text-sm font-semibold text-[#405c4d] hover:underline">Share a business update</Link></div></div></div></div>
+      <div className="px-4 py-3 bg-[#f3efe5] border-t border-[#e3ded2] flex items-center justify-between gap-3 flex-wrap">
+        <div><p className="text-sm font-medium text-slate-900">Good things happen close to home.</p><p className="text-xs text-slate-600">Reader notes are reviewed before publication.</p></div>
         <Link to="/submit?kind=local_love" className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900 hover:bg-slate-50">
           <PenSquare className="h-3.5 w-3.5" /> Send some love
         </Link>

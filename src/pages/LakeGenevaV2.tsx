@@ -473,8 +473,6 @@ const LakeGenevaV2 = () => {
                 <LiveColumnHeader />
 
                 {/* Sponsor spotlight — pinned to top of left rail for visibility */}
-                <GinaNeighborCard />
-
                 {/* Weather: current + 3-day forecast */}
                 <div className="bg-stone-50 rounded-md border border-slate-200 px-3 py-2.5">
                   <WeatherWidget />
@@ -483,8 +481,10 @@ const LakeGenevaV2 = () => {
                 {/* Live Incidents */}
                 <LiveIncidentsSidebar />
 
+                {cityId === "default" && <GinaNeighborCard />}
+
                 {/* Shore Path Guide */}
-                <Link
+                {cityId === "default" && <Link
                   to="/guides/lake-geneva-shore-path"
                   className="block rounded-md border border-slate-200 bg-gradient-to-br from-sky-50 to-stone-50 p-4 hover:border-blue-500 transition-colors"
                 >
@@ -492,10 +492,10 @@ const LakeGenevaV2 = () => {
                   <p className="mt-1 font-display text-base text-slate-900 leading-snug">Walk the Shore Path</p>
                   <p className="mt-1 text-xs text-slate-600 leading-relaxed">{SHORE_PATH_MAP_MILES} miles on the official map — parking, short walks, and 16 narrated stops.</p>
                   <span className="mt-2 inline-block text-xs font-medium text-blue-600">Open the guide →</span>
-                </Link>
+                </Link>}
 
                 {/* Market snapshot — keeps Gina's real-estate angle in the left rail */}
-                <LakeGenevaByNumbers />
+                {cityId === "default" && <LakeGenevaByNumbers />}
               </ScrollableContainer>
             </div>
           </aside>
@@ -513,23 +513,10 @@ const LakeGenevaV2 = () => {
               </div>
             </div>
 
-            <div className="xl:hidden mb-6 p-4 bg-white border border-slate-200 rounded-lg">
-              <div className="flex items-baseline justify-between mb-4">
-                <span className="font-display text-lg font-semibold text-slate-900">Things to do</span>
-                <Link to="/events" className="inline-flex min-h-11 items-center text-sm font-medium text-blue-700 hover:underline">All events →</Link>
-              </div>
-              {/* Mobile plans block: the nightlife-only "Tonight" query is empty most
-                  weekdays, so mobile always read "Nothing scheduled tonight". Use the
-                  same temporal rail as desktop (Tonight → Weekend → Next Week) which
-                  self-hides empty sections, and only fall back to the nightlife widget
-                  when there is genuinely nothing on the calendar. */}
-              <RightRailTemporal fallback={<NightlifeWidget tonightOnly />} />
-            </div>
-
             {/* LATEST Header - L-L-L mnemonic consistency */}
-            <div id="latest" className="scroll-mt-4 pb-3 border-b-2 border-slate-900 mb-6">
+            <div id="latest" className="scroll-mt-4 pb-3 border-b-2 border-[#526d60] mb-6">
               <div className="flex items-baseline justify-between">
-                <h2 className="font-display text-xl font-semibold text-slate-900">Latest local news</h2>
+                <h2 className="font-display text-2xl font-bold text-[#273e39]">Around town news</h2>
                 <span className="text-xs text-slate-600">Local briefing</span>
               </div>
               <p className="text-[10px] font-mono text-slate-500 mt-1">
@@ -723,7 +710,7 @@ const LakeGenevaV2 = () => {
               {/* Mobile dot navigator — one dot per story, colour = locality */}
               {isMobile && dotStories.length >= 4 && (
                 <StoryDots
-                  className="mt-2 -mx-4"
+                  className="mt-2"
                   stories={dotStories}
                   activeIndex={dotActiveIndex}
                   readIds={dotReadIds}
@@ -746,24 +733,6 @@ const LakeGenevaV2 = () => {
               <div className="mb-6 space-y-5">
                 {/* Sunday "week in review" — self-hides outside its 4-day window */}
                 <WeeklyRecapBlock />
-                {/* One-line "on the lake today" beat */}
-                <LakeBeatLine />
-                {/* Anchored daily content: Today in Lake Geneva History */}
-                <HistoryTodayBlock />
-                {/* The Shore Path Register. Placed here because the register is
-                    otherwise buried two-thirds down a long guide page, and a
-                    register nobody finds stays empty. */}
-                <ShorePathRegisterBlock />
-                {/* Rotating business spotlight (Phase 3 — Business Story Engine) */}
-
-                {/* Editorial greeting — one warm line to set publication voice */}
-                <p className="text-base sm:text-lg text-slate-700 leading-relaxed font-serif italic">
-                  {(() => {
-                    const h = new Date().getHours();
-                    const greeting = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-                    return `${greeting}, Lake Geneva. Here's what locals should know today.`;
-                  })()}
-                </p>
                 {/* First story - FULL WIDTH, dominant header photo.
                     Uses pyramidStories so we don't re-show stories the brief already named. */}
                 {pyramidStories[0] && (() => {
@@ -836,13 +805,33 @@ const LakeGenevaV2 = () => {
               <div className="border-t border-border mb-6" />
             )}
 
-            {/* HAPPENING TODAY - Commit B: local pulse module */}
-            {!storiesLoading && viewMode === 'all' && (
-              <HappeningTodayWidget />
+            {/* Make plans and meet your neighbors, even if the news feed is quiet. */}
+            {viewMode === 'all' && (
+              <>
+                <div className="xl:hidden mb-6 p-4 bg-[#fffdf8] border border-[#ded9cb] rounded-xl">
+              <div className="flex items-baseline justify-between mb-4">
+                <span className="font-display text-lg font-semibold text-slate-900">Make a little time for town</span>
+                <Link to="/events" className="inline-flex min-h-11 items-center text-sm font-medium text-blue-700 hover:underline">All events →</Link>
+              </div>
+              {/* Mobile plans block: the nightlife-only "Tonight" query is empty most
+                  weekdays, so mobile always read "Nothing scheduled tonight". Use the
+                  same temporal rail as desktop (Tonight → Weekend → Next Week) which
+                  self-hides empty sections, and only fall back to the nightlife widget
+                  when there is genuinely nothing on the calendar. */}
+              <RightRailTemporal fallback={<NightlifeWidget tonightOnly />} />
+            </div>
+                <div className="hidden xl:block"><HappeningTodayWidget /></div>
+                <div id="community" className="scroll-mt-4">
+                  <BusinessStoryBlock />
+                  <CommunityDeskBlock />
+                  {cityId === "default" && <>
+                    <LakeBeatLine />
+                    <HistoryTodayBlock />
+                    <ShorePathRegisterBlock />
+                  </>}
+                </div>
+              </>
             )}
-
-            {/* COMMUNITY DESK — people contributing back, between editorial arc and utility */}
-            {viewMode === 'all' && <div id="community"><BusinessStoryBlock /><CommunityDeskBlock /></div>}
 
             {/* COMING UP — Tonight / This Weekend / Next Week */}
             {viewMode === 'all' && <ComingUpRail />}
@@ -856,9 +845,9 @@ const LakeGenevaV2 = () => {
 
             {/* Quiet day notice - shows when lead stories are stale */}
             {!storiesLoading && stories.length > 0 && stories.filter((s: any) => s._isFresh).length < 2 && viewMode === 'all' && (
-              <div className="text-center py-10 mb-6 bg-stone-50 border border-slate-200 rounded-md">
-                <p className="text-slate-700 text-base mb-1">It's a quiet day in Lake Geneva</p>
-                <p className="text-slate-500 text-sm">— and that's usually a good thing.</p>
+              <div className="text-center py-6 mb-6 bg-[#fffdf8] border border-[#ded9cb] rounded-xl">
+                <p className="text-slate-700 text-base mb-1">Fewer new headlines in {city.city_name} today</p>
+                <p className="text-slate-500 text-sm">There’s still plenty to discover around town.</p>
                 <p className="text-xs font-mono text-slate-500 mt-5 uppercase tracking-wider">
                   Recent stories below ↓
                 </p>

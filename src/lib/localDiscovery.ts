@@ -9,10 +9,10 @@ export type LocalDestination = {
 
 const destinations: LocalDestination[] = [
   { key: "today", label: "Today", description: "News, weather and local conditions", to: "/today", keywords: "news updates current weather lake report morning briefing latest closures" },
-  { key: "events", label: "Things to do", description: "Events, music and weekend plans", to: "/events", keywords: "festival concert calendar family kids activities entertainment tonight tomorrow weekend" },
-  { key: "food", label: "Food & drink", description: "Restaurants and local favorites", to: "/eats", keywords: "restaurant restaurants coffee breakfast brunch lunch dinner bar drinks cafe dining food" },
-  { key: "places", label: "Local businesses", description: "Shops, services and places nearby", to: "/directory", keywords: "directory shop shopping store contractor plumber electrician salon landscaping services local business" },
-  { key: "community", label: "Community", description: "Neighbors, stories and local voices", to: "/community/local-love", keywords: "people stories announcements neighbors schools volunteer community local love shoutout fundraiser" },
+  { key: "events", label: "Things to do", description: "What’s on around town", to: "/events", keywords: "festival concert calendar family kids activities entertainment tonight tomorrow weekend" },
+  { key: "food", label: "Food & drink", description: "Find a local favorite", to: "/eats", keywords: "restaurant restaurants coffee breakfast brunch lunch dinner bar drinks cafe dining food" },
+  { key: "places", label: "Local shops & services", description: "Find a place or local expert", to: "/directory", keywords: "directory shop shopping store contractor plumber electrician salon landscaping services local business" },
+  { key: "community", label: "Our community", description: "Neighbors, stories and good news", to: "/community/local-love", keywords: "people stories announcements neighbors schools volunteer community local love shoutout fundraiser" },
   { key: "jobs", label: "Local jobs", description: "Work and opportunities near you", to: "/jobs", keywords: "hiring jobs employment work career vacancy" },
   { key: "alerts", label: "Local alerts", description: "Roads, incidents and public updates", to: "/incidents", keywords: "traffic road closure police fire safety emergency incident" },
   { key: "music", label: "Live music", description: "Find upcoming performances", to: "/events?category=music", keywords: "band concert music nightlife entertainment performers" },
@@ -48,4 +48,11 @@ export function findDestinations(cityId: string, query: string) {
 export function localSearchPath(path: "/directory" | "/events", query: string) {
   const q = query.trim().slice(0, 100);
   return q ? path + "?q=" + encodeURIComponent(q) : path;
+}
+
+/** The town's edition date, not the visitor's device timezone. */
+export function townDateLabel(timezone: string | undefined, now = new Date()) {
+  const options: Intl.DateTimeFormatOptions = { weekday: "long", month: "long", day: "numeric", timeZone: timezone || "UTC" };
+  try { return new Intl.DateTimeFormat("en-US", options).format(now); }
+  catch { return new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(now); }
 }

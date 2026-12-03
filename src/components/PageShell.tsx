@@ -22,7 +22,7 @@ const PageShell: React.FC<PageShellProps> = ({
   React.useEffect(()=>{if(city.id==="default")captureCampaign()},[city.id,location.pathname,location.search]);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-[#f7f4ed] text-slate-900">
       <PublicHeader signupHref={signupHref} />
 
       {/* Main content */}
@@ -34,7 +34,7 @@ const PageShell: React.FC<PageShellProps> = ({
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-200 bg-white">
+      <footer className="border-t border-[#ded9cb] bg-[#fffdf8]">
         <div className="mx-auto max-w-6xl px-4 py-8">
           {/* Signed editor's note */}
           <div className="flex flex-col items-center text-center gap-3">
@@ -119,7 +119,7 @@ const PageShell: React.FC<PageShellProps> = ({
               </Link>
             </div>
             <div className="text-[11px] text-slate-500">
-              Lake Geneva Real Estate — Powered by Gina @properties
+              {city.id === "default" ? "Lake Geneva Real Estate — Powered by Gina @properties" : city.site_name}
             </div>
           </div>
         </div>

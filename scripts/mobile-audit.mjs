@@ -329,6 +329,31 @@ async function main() {
           failures.push({vp:vp.name,route:'event-discovery',error:e.message})
         }
       }
+      if (new URL(base).hostname==='127.0.0.1' && process.env.BRIEF_TEST_CONVERSIONS==='1') {
+        let stage='town homepage'
+        try {
+          await page.goto(base+'/',{waitUntil:'domcontentloaded'})
+          const discover=page.locator('#discover')
+          await discover.getByRole('heading',{name:'Around town.',exact:true}).waitFor()
+          await discover.getByRole('link',{name:/Today around town/}).waitFor()
+          await discover.getByRole('link',{name:/Our community/}).waitFor()
+          await discover.getByRole('link',{name:'Share something local',exact:true}).waitFor()
+          const search=discover.getByRole('searchbox',{name:'Find local information'})
+          await search.fill('fish fry')
+          await discover.getByRole('link',{name:/^Fish fry/}).waitFor()
+          await discover.getByRole('button',{name:'Clear local search'}).click()
+          await discover.getByRole('link',{name:/Local shops & services/}).waitFor()
+          stage='directory search handoff'
+          await search.fill('Test Bakery')
+          await discover.getByRole('link',{name:/^Search local businesses for/}).click()
+          await page.getByRole('searchbox',{name:'Search local businesses'}).waitFor()
+          if(await page.getByRole('searchbox',{name:'Search local businesses'}).inputValue()!=='Test Bakery')throw Error('Directory did not preserve homepage search')
+          console.log('['+vp.name+'] town homepage, discovery search and directory handoff: passed')
+        } catch(e) {
+          console.log('['+vp.name+'] ERROR town discovery ('+stage+'): '+e.message.split('\n')[0])
+          failures.push({vp:vp.name,route:'town-discovery',error:e.message})
+        }
+      }
       await page.close()
     }
   } finally {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findDestinations, localDestinations, localSearchPath, matchesLocalQuery } from "./localDiscovery";
+import { findDestinations, localDestinations, localSearchPath, matchesLocalQuery, townDateLabel } from "./localDiscovery";
 
 describe("local discovery", () => {
   it("matches useful intent phrases and ignores case", () => {
@@ -17,6 +17,12 @@ describe("local discovery", () => {
   it("does not advertise Lake Geneva-specific guides in other cities", () => {
     expect(localDestinations("new-city").some(x => x.key === "shore")).toBe(false);
     expect(localDestinations("new-city").some(x => x.key === "places")).toBe(true);
+  });
+  it("uses the town timezone rather than the reader timezone", () => {
+    const now = new Date("2026-12-03T02:00:00Z");
+    expect(townDateLabel("America/Chicago", now)).toBe("Wednesday, December 2");
+    expect(townDateLabel("Europe/London", now)).toBe("Thursday, December 3");
+    expect(townDateLabel("invalid-zone", now)).toBe("Thursday, December 3");
   });
   it("encodes search text as a single query parameter", () => {
     expect(localSearchPath("/directory", "A & B?")).toBe("/directory?q=A%20%26%20B%3F");

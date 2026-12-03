@@ -73,14 +73,14 @@ export default function BusinessStoryBlock() {
   return (
     <aside
       aria-label="Business spotlight"
-      className="mb-8 rounded-md border border-slate-200 bg-white px-5 py-5 sm:px-6 sm:py-6"
+      className="mb-6 rounded-xl border border-[#ded9cb] bg-[#fffdf8] px-4 py-5 sm:px-6 sm:py-6"
     >
-      <div className="flex items-baseline justify-between mb-3 pb-2 border-b border-slate-200">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3 pb-2 border-b border-[#e3ded2]">
         <h2
           className="text-base sm:text-lg text-slate-900"
           style={{ fontFamily: "'Playfair Display', Georgia, serif", fontWeight: 700 }}
         >
-          {TYPE_LABEL[story.story_type] ?? "Business spotlight"}
+          {TYPE_LABEL[story.story_type] ?? "From Main Street"}
         </h2>
         <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-slate-500">
           {story.business_name}
