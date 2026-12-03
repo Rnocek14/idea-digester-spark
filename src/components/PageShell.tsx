@@ -7,7 +7,7 @@ import { useCityConfig } from "@/hooks/useCityConfig";
 
 const navItems = [
   { label: "Today", to: "/today" },
-  { label: "Events", to: "/events" },
+  { label: "What’s On", to: "/events" },
   { label: "Incidents", to: "/incidents" },
   { label: "Eats", to: "/eats" },
   { label: "Guides", to: "/guides" },

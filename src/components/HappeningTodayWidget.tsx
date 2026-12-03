@@ -1,3 +1,5 @@
+import { Link } from "@/lib/router-compat";
+import {eventPath} from "@/lib/eventGuide";
 import { useCityConfig } from "@/hooks/useCityConfig";
 import { briefDate, calendarWeekday, isPublishableLocalEvent } from "@/lib/briefEditorial";
 import { dedupeEvents } from "@/lib/eventDedupe";
@@ -207,11 +209,9 @@ export default function HappeningTodayWidget({ enabled = true }: HappeningTodayW
           const shortTitle = getShortTitle(event);
           
           return (
-            <a
+            <Link
               key={event.id}
-              href={event.original_url || '#'}
-              target="_blank"
-              rel="noopener noreferrer"
+              to={eventPath(event.id)}
               className="flex items-baseline gap-3 py-2 border-b border-border/50 last:border-0 hover:bg-muted/30 -mx-2 px-2 transition-colors min-h-[40px] group"
             >
               {/* Time - monospace, fixed width */}
@@ -230,7 +230,7 @@ export default function HappeningTodayWidget({ enabled = true }: HappeningTodayW
               <span className="text-sm text-muted-foreground group-hover:text-foreground truncate flex-1 transition-colors">
                 {shortTitle}
               </span>
-            </a>
+            </Link>
           );
         })}
       </div>

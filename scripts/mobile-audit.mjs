@@ -267,6 +267,68 @@ async function main() {
           failures.push({vp:vp.name,route:'growth-conversion',error:e.message})
         }
       }
+      // Deterministic event-to-venue and saved-plan journeys; no real writes.
+      if (new URL(base).hostname==='127.0.0.1' && process.env.BRIEF_TEST_CONVERSIONS==='1') {
+        let stage='discovery fixture'
+        try {
+          const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date())
+          const today=['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-')
+          const id='11111111-1111-4111-8111-111111111111'
+          const second='22222222-2222-4222-8222-222222222222'
+          const third='33333333-3333-4333-8333-333333333333'
+          const record={id,title:'Live Music: Test Acoustic Trio',event_date:today,event_time:'18:00:00',performer:'Test Acoustic Trio',category:'events',summary:'Wrong venue from generated text',content:'',original_url:'https://organizer.example.test/concert',geo_tier:1,geo_label:'Lake Geneva',metadata:{venue:'Test Lakefront Hall',address:'1 Example Street',original_event_date:today},source:{name:'Test organizer'}}
+          let removed=false
+          const fixture=[record,{...record,id:second,title:'Community Art Evening',performer:null,category:'arts',event_time:'19:00:00'},{...record,id:third,title:'Live Music: Another Venue',performer:null,metadata:{venue:'Other Hall',original_event_date:today}}]
+          await page.route('**/rest/v1/content_queue**',async route=>{
+            const req=route.request(),url=new URL(req.url())
+            const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,OPTIONS','content-type':'application/json'}
+            if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
+            if(req.method()!=='GET')return route.abort()
+            const match=url.searchParams.get('id')
+            let rows=removed?fixture.filter(r=>r.id!==id):fixture
+            if(url.searchParams.get('event_date')==='is.null')rows=[]
+            if(match?.startsWith('eq.'))rows=rows.filter(r=>r.id===match.slice(3))
+            if(match?.startsWith('in.'))rows=rows.filter(r=>match.includes(r.id))
+            return route.fulfill({status:200,headers:cors,body:JSON.stringify(req.headers()['accept']?.includes('object+json')?rows[0]||null:rows)})
+          })
+          await page.goto(base+'/events?when=today&category=music',{waitUntil:'domcontentloaded'})
+          await page.getByRole('heading',{name:'Live Music: Test Acoustic Trio',exact:true}).waitFor()
+          if(await page.getByRole('heading',{name:'Community Art Evening',exact:true}).count())throw Error('Live music filter showed unrelated event')
+          stage='search and save'
+          await page.getByRole('searchbox',{name:'Search events, venues or performers'}).fill('Test Acoustic')
+          await page.waitForFunction(()=>new URLSearchParams(location.search).get('q')==='Test Acoustic')
+          await page.getByRole('button',{name:'Save event: Live Music: Test Acoustic Trio',exact:true}).click()
+          await page.getByRole('button',{name:'Remove saved event: Live Music: Test Acoustic Trio',exact:true}).waitFor()
+          await page.getByRole('button',{name:/^My Plans/}).click()
+          await page.getByRole('heading',{name:'My Plans',exact:true}).waitFor()
+          await page.getByRole('heading',{name:'Live Music: Test Acoustic Trio',exact:true}).waitFor()
+          await page.reload({waitUntil:'domcontentloaded'})
+          await page.getByRole('button',{name:'Remove saved event: Live Music: Test Acoustic Trio',exact:true}).waitFor()
+          stage='event detail'
+          await page.getByRole('link',{name:/Live Music: Test Acoustic Trio/}).first().click()
+          await page.getByRole('heading',{name:'Plan your visit',exact:true}).waitFor()
+          if(!page.url().startsWith(base+'/events/'+id))throw Error('Event link left Brief')
+          if(await page.getByText('Wrong venue from generated text',{exact:false}).count())throw Error('Generated venue error republished')
+          if(!await page.getByRole('link',{name:'Original listing / booking information'}).getAttribute('href'))throw Error('Organizer credit missing')
+          const detailLayout=await page.evaluate('('+AUDIT_FN+')()')
+          if(detailLayout.pageScrollsSideways||detailLayout.offenders.length)throw Error('Event detail overflows phone')
+          stage='venue discovery'
+          await page.getByRole('link',{name:'Test Lakefront Hall',exact:true}).first().click()
+          await page.getByRole('heading',{name:'Test Lakefront Hall',exact:true}).waitFor()
+          await page.getByRole('heading',{name:'Community Art Evening',exact:true}).waitFor()
+          if(await page.getByRole('heading',{name:'Live Music: Another Venue',exact:true}).count())throw Error('Unrelated venue displayed')
+          stage='unavailable saved record'
+          removed=true
+          await page.goto(base+'/events?view=saved',{waitUntil:'domcontentloaded'})
+          await page.getByText('Current listing unavailable — details may have changed.',{exact:true}).waitFor()
+          await page.getByRole('button',{name:'Remove saved event: Live Music: Test Acoustic Trio',exact:true}).click()
+          await page.getByRole('heading',{name:'Nothing saved yet',exact:true}).waitFor()
+          console.log('['+vp.name+'] mocked event discovery, search, persistent save, venue and unavailable-record checks: passed')
+        }catch(e){
+          console.log('['+vp.name+'] ERROR discovery checks ('+stage+'): '+e.message.split('\n')[0])
+          failures.push({vp:vp.name,route:'event-discovery',error:e.message})
+        }
+      }
       await page.close()
     }
   } finally {

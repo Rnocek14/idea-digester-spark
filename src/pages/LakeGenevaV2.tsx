@@ -1,3 +1,5 @@
+import { discoveryPath,eventGuide } from "@/lib/eventGuide";
+import type {EventRow} from "@/lib/eventUtils";
 import { SHORE_PATH_MAP_MILES } from "@/lib/shorePathPlanning";
 import { useState, useEffect, useRef } from "react";
 import { getSiteOrigin } from "@/lib/cityId";
@@ -154,6 +156,11 @@ const PresentedBySectionCompact = ({ sponsor, marketData }: { sponsor: any; mark
 type Story = {
   id: string;
   title: string;
+  event_date?: string | null | undefined;
+  event_time?: string | null | undefined;
+  performer?: string | null | undefined;
+  metadata?: EventRow["metadata"];
+  source?: EventRow["source"];
   content_website: string | null;
   content_lg_base: string | null;
   summary: string | null;
@@ -799,10 +806,11 @@ const LakeGenevaV2 = () => {
                         key={story.id}
                         id={story.id}
                         title={story.title}
-                        summary={story.content_website || story.content_lg_base || story.summary}
+                        summary={story.event_date?eventGuide({...story,event_date:story.event_date??null,event_time:story.event_time??null}).lead:story.summary}
                         imageUrl={story.image_url}
                         category={story.category}
                         url={story.original_url}
+                        internalPath={discoveryPath(story)}
                         geoTier={story.geo_tier}
                         geoLabel={story.geo_label}
                         meta={{ time, source }}
@@ -830,10 +838,11 @@ const LakeGenevaV2 = () => {
                           <StoryCard
                             id={story.id}
                             title={story.title}
-                            summary={story.content_website || story.content_lg_base || story.summary}
+                            summary={story.event_date?eventGuide({...story,event_date:story.event_date??null,event_time:story.event_time??null}).lead:story.summary}
                             imageUrl={story.image_url}
                             category={story.category}
                             url={story.original_url}
+                        internalPath={discoveryPath(story)}
                             geoTier={story.geo_tier}
                             geoLabel={story.geo_label}
                             meta={{ time, source }}
@@ -949,9 +958,7 @@ const LakeGenevaV2 = () => {
                   return (
                     <li key={story.id} id={`story-${story.id}`}>
                       <a
-                        href={story.original_url || '#'}
-                        target={story.original_url ? '_blank' : undefined}
-                        rel={story.original_url ? 'noopener noreferrer' : undefined}
+                        href={discoveryPath(story)}
                         className="group flex items-start gap-3 py-3 hover:bg-slate-50/60 -mx-2 px-2 rounded-xs transition-colors"
                       >
                         <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-300 group-hover:bg-[var(--shore-terracotta)] transition-colors" />
@@ -1035,10 +1042,11 @@ const LakeGenevaV2 = () => {
                                         <StoryCard
                                           id={story.id}
                                           title={story.title}
-                                          summary={story.content_website || story.content_lg_base || story.summary}
+                                          summary={story.event_date?eventGuide({...story,event_date:story.event_date??null,event_time:story.event_time??null}).lead:story.summary}
                                           imageUrl={story.image_url}
                                           category={story.category}
                                           url={story.original_url}
+                        internalPath={discoveryPath(story)}
                                           geoTier={story.geo_tier}
                                           geoLabel={story.geo_label}
                                           meta={{ time, source }}
@@ -1082,9 +1090,7 @@ const LakeGenevaV2 = () => {
                             return (
                               <li key={story.id} id={`story-${story.id}`}>
                                 <a
-                                  href={story.original_url || '#'}
-                                  target={story.original_url ? '_blank' : undefined}
-                                  rel={story.original_url ? 'noopener noreferrer' : undefined}
+                                  href={discoveryPath(story)}
                                   className="group flex items-baseline gap-2 py-2 hover:bg-slate-50/60 -mx-2 px-2 rounded-xs transition-colors"
                                 >
                                   <span className="flex-1 min-w-0 text-[13.5px] text-slate-600 group-hover:text-slate-900 leading-snug truncate">
@@ -1126,10 +1132,11 @@ const LakeGenevaV2 = () => {
                             <StoryCard
                               id={story.id}
                               title={story.title}
-                              summary={story.content_website || story.content_lg_base || story.summary}
+                              summary={story.event_date?eventGuide({...story,event_date:story.event_date??null,event_time:story.event_time??null}).lead:story.summary}
                               imageUrl={story.image_url}
                               category={story.category}
                               url={story.original_url}
+                        internalPath={discoveryPath(story)}
                               geoTier={story.geo_tier}
                               geoLabel={story.geo_label}
                               meta={{ time, source }}
@@ -1158,10 +1165,11 @@ const LakeGenevaV2 = () => {
                       <StoryCard
                         id={story.id}
                         title={story.title}
-                        summary={story.content_website || story.content_lg_base || story.summary}
+                        summary={story.event_date?eventGuide({...story,event_date:story.event_date??null,event_time:story.event_time??null}).lead:story.summary}
                         imageUrl={story.image_url}
                         category={story.category}
                         url={story.original_url}
+                        internalPath={discoveryPath(story)}
                         geoTier={story.geo_tier}
                         geoLabel={story.geo_label}
                         meta={{ time, source }}

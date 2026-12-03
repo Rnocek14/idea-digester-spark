@@ -1,3 +1,4 @@
+import { discoveryPath } from "@/lib/eventGuide";
 import { useQuery } from "@tanstack/react-query";
 import { useCityConfig } from "@/hooks/useCityConfig";
 import { briefDate, isLakeGenevaEditorialItem } from "@/lib/briefEditorial";
@@ -61,6 +62,7 @@ type BriefStory = {
   title: string;
   category: string | null;
   original_url: string | null;
+  event_date?: string | null | undefined;
   publish_date?: string | null;
   created_at?: string | null;
 };
@@ -218,26 +220,7 @@ export default function TodaysBriefBlock({ stories, storiesLoading = false, stor
               <span className="mt-1 font-mono text-[11px] text-slate-400 tabular-nums">
                 {idx + 1}.
               </span>
-              {story.original_url ? (
-                <a
-                  href={story.original_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 hover:text-blue-700 transition-colors"
-                >
-                  {content}
-                </a>
-              ) : (
-                <button
-                  onClick={() => {
-                    const el = document.getElementById(`story-${story.id}`);
-                    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-                  }}
-                  className="flex-1 text-left hover:text-blue-700 transition-colors"
-                >
-                  {content}
-                </button>
-              )}
+              <Link to={discoveryPath(story)} className="flex-1 hover:text-blue-700 transition-colors">{content}</Link>
             </li>
           );
         })}
