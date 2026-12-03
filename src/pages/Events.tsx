@@ -1,11 +1,10 @@
-import { dedupeEvents } from "@/lib/eventDedupe";
-import { useCityConfig } from "@/hooks/useCityConfig";
-import { addCalendarDays, briefDate, isPublishableLocalEvent, weekendBounds } from "@/lib/briefEditorial";
+import { addCalendarDays, weekendBounds } from "@/lib/briefEditorial";
+import { useDiscoveryEvents } from "@/hooks/useDiscoveryEvents";
+import { eventGuide, venueKey, isMusicListing, eventPath } from "@/lib/eventGuide";
+import { getSiteOrigin } from "@/lib/cityId";
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "@/lib/router-compat";
+import { Link, useSearchParams } from "@/lib/router-compat";
 import { CalendarDays, Download } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import PageShell from "@/components/PageShell";
 import { PageMeta } from "@/components/PageMeta";
 import { Button } from "@/components/ui/button";
@@ -18,7 +17,6 @@ import {
   formatFullDate,
   friendlyDayLabel,
   getShortTitle,
-  localDateStr,
   type EventRow,
 } from "@/lib/eventUtils";
 
@@ -29,32 +27,12 @@ export default function Events() {
   const [when,setWhen]=useState<"all"|"today"|"weekend"|"week">("all");
   const [geo, setGeo] = useState<GeoFilter>("all");
 
-  const { id: cityId } = useCityConfig();
-  const todayStr = briefDate(cityId);
-  const { data: events = [], isLoading, isError, refetch } = useQuery({
-    queryKey: ["events-page", cityId, todayStr],
-    queryFn: async () => {
-      const horizonStr = addCalendarDays(todayStr, 60);
-      const { data, error } = await supabase.from("content_queue").select(
-          "id, title, summary, category, event_date, event_time, performer, original_url, image_url, geo_tier, geo_label, metadata, content, source:sources(name)",
-        )
-        .eq("city_id", cityId)
-        .gte("geo_tier", 1)
-        .lte("geo_tier", 2)
-        .in("status", ["auto_published", "published"])
-        .in("safety_level", ["safe", "soft_sensitive"])
-        .gte("event_date", todayStr)
-        .lte("event_date", horizonStr)
-        .order("event_date", { ascending: true })
-        .order("event_time", { ascending: true, nullsFirst: false })
-        .limit(500);
-
-      if (error) throw error;
-      return dedupeEvents(((data || []) as EventRow[]).filter((event) => isPublishableLocalEvent(event, cityId)));
-    },
-    staleTime: 5 * 60 * 1000,
-  });
-
+  const [params,setParams]=useSearchParams();
+  const venueFilter=(params.get("venue")||"").replace(/[^a-z0-9]/g,"").slice(0,120);
+  const {data:events=[],isLoading,isError,refetch,city,today:todayStr}=useDiscoveryEvents();
+  const selectedVenue=venueFilter?events.find(e=>venueKey(e)===venueFilter):undefined;
+  const venueName=selectedVenue?extractVenue(selectedVenue):"";
+  const clearVenue=()=>setParams(prev=>{const next=new URLSearchParams(prev);next.delete("venue");return next;});
   const filtered = useMemo(() => {
     const seen = new Set<string>();
     return events.filter((e) => {
@@ -65,12 +43,14 @@ export default function Events() {
       if(when==="week"&&e.event_date>addCalendarDays(todayStr,7))return false;
       if (seen.has(e.id)) return false;
       seen.add(e.id);
-      if (category !== "all" && (e.category || "").toLowerCase() !== category) return false;
+      if (venueFilter && venueKey(e)!==venueFilter) return false;
+      if (category === "entertainment" && !isMusicListing(e) && !["entertainment","arts","art"].includes((e.category||"").toLowerCase())) return false;
+      if (category !== "all" && category!=="entertainment" && (e.category || "").toLowerCase() !== category) return false;
       if (geo === "lake_geneva" && e.geo_tier !== 1) return false;
       if (geo === "walworth" && e.geo_tier !== 2) return false;
       return true;
     });
-  }, [events, category, geo, when, todayStr]);
+  }, [events, category, geo, when, todayStr,venueFilter]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, EventRow[]>();
@@ -85,8 +65,8 @@ export default function Events() {
   return (
     <PageShell>
       <PageMeta
-        title="Lake Geneva Events Calendar — What's Coming Up"
-        description="Music, festivals, family, civic, and community events around Lake Geneva, Williams Bay, Fontana, and Walworth County."
+        title={city.city_name+" Events Calendar — What’s Coming Up"}
+        description={"Music, festivals, family, civic and community events around "+city.city_name+"."}
         path="/events"
       />
 
@@ -96,15 +76,14 @@ export default function Events() {
           <div className="flex items-center gap-2 mb-1">
             <CalendarDays className="h-5 w-5 text-primary" />
             <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-slate-500">
-              Lake Geneva Events
+              {city.city_name} Events
             </p>
           </div>
           <h1 className="font-display text-3xl sm:text-4xl tracking-tight text-slate-900">
-            What's coming up on the lake
+            What's coming up {city.id==="default"?"on the lake":"around town"}
           </h1>
           <p className="mt-2 text-sm text-slate-600 max-w-2xl">
-            Live music, festivals, family days, civic meetings, and community happenings —
-            in Lake Geneva, Williams Bay, Fontana, and around Walworth County.
+            Live music, festivals, food and community happenings — {city.id==="default"?"around Geneva Lake and Walworth County":"around "+city.city_name}.
           </p>
         </header>
 
@@ -117,6 +96,7 @@ export default function Events() {
           </div>
           <Link to="/submit?kind=event" className="text-sm font-medium text-blue-700 hover:underline">Add your event →</Link>
         </div>
+        {venueFilter&&<div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-stone-50 p-3 text-sm"><span>Events at {venueName||"selected venue"}</span><button type="button" className="underline min-h-10" onClick={clearVenue}>Clear venue</button></div>}
         {/* Filters */}
         <div className="mb-6 space-y-3">
           <div className="flex flex-wrap gap-1.5">
@@ -171,7 +151,7 @@ export default function Events() {
             <p className="text-slate-500 text-sm mt-1">
               Try a different date, category or location.
             </p>
-            <button type="button" className="mt-3 min-h-10 rounded-md border border-slate-300 px-4 text-sm" onClick={()=>{setWhen("all");setCategory("all");setGeo("all");}}>Clear filters</button>
+            <button type="button" className="mt-3 min-h-10 rounded-md border border-slate-300 px-4 text-sm" onClick={()=>{setWhen("all");setCategory("all");setGeo("all");clearVenue();}}>Clear filters</button>
           </div>
         ) : (
           <div className="space-y-8">
@@ -190,6 +170,7 @@ export default function Events() {
                     const time = formatEventTime(e.event_time);
                     const venue = extractVenue(e);
                     const title = getShortTitle(e);
+                    const guide=eventGuide(e);
                     return (
                       <li
                         key={e.id}
@@ -212,6 +193,7 @@ export default function Events() {
                               )}
                               {time && venue && <span className="opacity-40">·</span>}
                               {venue && <span>{venue}</span>}
+                              {!time&&<span>Time not listed</span>}
                               {e.geo_label && (
                                 <>
                                   <span className="opacity-40">·</span>
@@ -219,13 +201,15 @@ export default function Events() {
                                 </>
                               )}
                             </p>
+                            <p className="mt-1 text-xs text-slate-500">{guide.dateVerified?"Source date recorded":"Listed date · check organizer"}</p>
+                            <Link to={eventPath(e.id)} className="inline-flex items-center min-h-9 text-xs font-medium text-blue-700 hover:underline">Event details →</Link>
                           </div>
                           <Button
                             type="button"
                             variant="ghost"
                             size="sm"
                             className="h-8 px-2 text-[11px] text-slate-600 hover:text-slate-900 shrink-0"
-                            onClick={() => downloadIcs(e)}
+                            onClick={() => downloadIcs(e,city.timezone,getSiteOrigin(city.site_domain)+eventPath(e.id))}
                             aria-label="Add to calendar"
                           >
                             <Download className="h-3.5 w-3.5 mr-1" />
