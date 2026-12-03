@@ -1,3 +1,4 @@
+import BusinessEngagementWorkbench from "@/components/BusinessEngagementWorkbench";
 import {BUSINESS_SERVICES,BUSINESS_SERVICE_LABELS,inquiryService} from "@/lib/businessServiceInterest";
 import {AD_REACH_LABELS,advertisingInterestScope} from "@/lib/advertisingInterest";
 import { useState } from "react";
@@ -401,7 +402,7 @@ const Leads = () => {
 
       {/* Lead Details Dialog */}
       <Dialog open={!!selectedLead} onOpenChange={() => setSelectedLead(null)}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-h-[85vh] overflow-y-auto max-w-2xl">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold">
               {selectedLead?.business_name}
@@ -502,6 +503,7 @@ const Leads = () => {
                 />
               </div>
 
+              <BusinessEngagementWorkbench key={selectedLead.id} lead={selectedLead}/>
               <div className="flex justify-end gap-2">
                 <Button
                   variant="outline"
