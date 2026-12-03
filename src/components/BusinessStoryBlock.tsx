@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { trackStoryEvent } from "@/lib/trackStoryEvent";
+import { useCityConfig } from "@/hooks/useCityConfig";
 
 type Story = {
   id: string;
@@ -30,17 +31,21 @@ const TYPE_LABEL: Record<string, string> = {
  * expanded from a real owner/editor input — never invented.
  */
 export default function BusinessStoryBlock() {
+  const { id: cityId } = useCityConfig();
   const [story, setStory] = useState<Story | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
+    setStory(null);
+    setLoading(true);
     (async () => {
       // Rotation strategy: most recently published in last 7 days.
       // Keeps the block alive even if a fresh story wasn't published today.
       const { data } = await supabase
         .from("business_stories")
         .select("id,business_name,story_type,headline,final_body,ai_draft,photo_url,source_citation,published_at")
+        .eq("city_id", cityId)
         .eq("status", "published")
         .gte("published_at", new Date(Date.now() - 7 * 86_400_000).toISOString())
         .order("published_at", { ascending: false })
@@ -60,7 +65,7 @@ export default function BusinessStoryBlock() {
       }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [cityId]);
 
   if (loading || !story) return null;
   const body = story.final_body || story.ai_draft || "";

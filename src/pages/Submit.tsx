@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "@/lib/router-compat";
 import { PublicHeader } from "@/components/PublicHeader";
+import { useCityConfig } from "@/hooks/useCityConfig";
+import { Link } from "@/lib/router-compat";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -229,7 +231,7 @@ function LocalLoveForm({
   );
 }
 
-function TipForm() {
+function TipForm({ business = false }: { business?: boolean }) {
   const [v, setV] = useState<Record<string, string>>({});
   const [hp, setHp] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -246,7 +248,7 @@ function TipForm() {
       await submit({
         kind: "tip",
         honeypot: hp,
-        body: v["body"],
+        body: business ? "Business update: " + v["body"] : v["body"],
         submitter_name: v["submitter_name"] || undefined,
         submitter_email: v["submitter_email"] || undefined,
       });
@@ -263,13 +265,13 @@ function TipForm() {
     <form onSubmit={onSubmit} className="space-y-3">
       <HoneyPot value={hp} onChange={setHp} />
       <div>
-        <Label htmlFor="tip-body">What should we look into?</Label>
+        <Label htmlFor="tip-body">{business ? "What’s new at your business?" : "What should we look into?"}</Label>
         <Textarea
           id="tip-body"
           rows={5}
           value={v["body"] || ""}
           onChange={(e) => set("body", e.target.value)}
-          placeholder="A story idea, a memory, a heads-up. Links welcome."
+          placeholder={business ? "Business name, what’s new, date, location and a website or source link." : "A story idea, a memory, a heads-up. Links welcome."}
           required
         />
       </div>
@@ -285,7 +287,9 @@ function TipForm() {
 }
 
 export default function Submit() {
+  const city = useCityConfig();
   const [params] = useSearchParams();
+  const business = params.get("topic") === "business";
   const initialKind = (params.get("kind") as Kind) || "event";
   const [tab, setTab] = useState<Kind>(
     initialKind === "local_love" || initialKind === "tip" || initialKind === "event"
@@ -299,31 +303,31 @@ export default function Submit() {
     : null;
 
   useEffect(() => {
-    if (stopSlug && initialKind === "local_love") setTab("local_love");
+    if (initialKind === "local_love" || initialKind === "tip" || initialKind === "event") setTab(initialKind);
   }, [stopSlug, initialKind]);
 
   return (
     <div className="min-h-screen bg-stone-50">
       <PageMeta
-        title="Submit a Tip, Event, or Local Love — Lake Geneva Brief"
+        title={`Share something local — ${city.site_name}`}
         description="Send the Brief an event, a neighborly shout-out, or a story tip. Every submission is read by a human editor before it's published."
         path="/submit"
       />
       <PublicHeader />
       <main className="mx-auto max-w-3xl px-4 sm:px-6 py-8">
         <header className="mb-6">
-          <h1 className="font-display text-3xl text-slate-900 tracking-tight">Submit to the Brief</h1>
+          <h1 className="font-display text-3xl font-semibold text-slate-900 tracking-tight">Share something local</h1>
           <p className="text-slate-600 mt-2 text-sm leading-relaxed">
-            Got an event the rest of Lake Geneva should know about? A neighbor to thank?
-            A story we should chase down? This is the desk. We read everything.
+            Have an event, a neighborhood story or news from a local business? Help {city.city_name} stay connected. Sharing is free; submissions are reviewed before publication.
           </p>
         </header>
 
+        <div className="mb-5 rounded-lg border border-slate-200 bg-white p-4"><p className="font-semibold text-sm text-slate-900">Local business owner?</p><p className="mt-1 text-sm text-slate-600">Tell us about an opening, a new menu, an event or a community milestone.</p><Link to="/submit?kind=tip&topic=business" onClick={() => setTab("tip")} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-blue-700 underline">Share a business update</Link></div>
         <Tabs value={tab} onValueChange={(v) => setTab(v as Kind)} className="w-full">
-          <TabsList className="grid grid-cols-3 w-full mb-4">
-            <TabsTrigger value="event" className="gap-2"><CalendarPlus className="h-4 w-4" />Event</TabsTrigger>
-            <TabsTrigger value="local_love" className="gap-2"><Heart className="h-4 w-4" />Local Love</TabsTrigger>
-            <TabsTrigger value="tip" className="gap-2"><Mail className="h-4 w-4" />Tip</TabsTrigger>
+          <TabsList className="grid h-auto min-h-12 grid-cols-3 w-full mb-4">
+            <TabsTrigger value="event" className="min-h-11 gap-1"><CalendarPlus className="hidden sm:block h-4 w-4" />Event</TabsTrigger>
+            <TabsTrigger value="local_love" className="min-h-11 gap-1"><Heart className="hidden sm:block h-4 w-4" />Shout-out</TabsTrigger>
+            <TabsTrigger value="tip" className="min-h-11 gap-1"><Mail className="hidden sm:block h-4 w-4" />Story / tip</TabsTrigger>
           </TabsList>
           <div className="rounded-md border border-slate-200 bg-white p-5 sm:p-6">
             {shorePathContext && tab === "local_love" && (
@@ -338,7 +342,7 @@ export default function Submit() {
                 initialBodyPrefix={shorePathContext?.prefix}
               />
             </TabsContent>
-            <TabsContent value="tip"><TipForm /></TabsContent>
+            <TabsContent value="tip"><TipForm key={business ? "business" : "tip"} business={business} /></TabsContent>
           </div>
         </Tabs>
 

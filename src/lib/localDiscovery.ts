@@ -1,0 +1,51 @@
+export type LocalDestination = {
+  key: string;
+  label: string;
+  description: string;
+  to: string;
+  keywords: string;
+  pilotOnly?: boolean;
+};
+
+const destinations: LocalDestination[] = [
+  { key: "today", label: "Today", description: "News, weather and local conditions", to: "/today", keywords: "news updates current weather lake report morning briefing latest closures" },
+  { key: "events", label: "Things to do", description: "Events, music and weekend plans", to: "/events", keywords: "festival concert calendar family kids activities entertainment tonight tomorrow weekend" },
+  { key: "food", label: "Food & drink", description: "Restaurants and local favorites", to: "/eats", keywords: "restaurant restaurants coffee breakfast brunch lunch dinner bar drinks cafe dining food" },
+  { key: "places", label: "Local businesses", description: "Shops, services and places nearby", to: "/directory", keywords: "directory shop shopping store contractor plumber electrician salon landscaping services local business" },
+  { key: "community", label: "Community", description: "Neighbors, stories and local voices", to: "/community/local-love", keywords: "people stories announcements neighbors schools volunteer community local love shoutout fundraiser" },
+  { key: "jobs", label: "Local jobs", description: "Work and opportunities near you", to: "/jobs", keywords: "hiring jobs employment work career vacancy" },
+  { key: "alerts", label: "Local alerts", description: "Roads, incidents and public updates", to: "/incidents", keywords: "traffic road closure police fire safety emergency incident" },
+  { key: "music", label: "Live music", description: "Find upcoming performances", to: "/events?category=music", keywords: "band concert music nightlife entertainment performers" },
+  { key: "weekend", label: "This weekend", description: "Make a plan for Friday through Sunday", to: "/events?when=weekend", keywords: "weekend friday saturday sunday events family fun" },
+  { key: "guides", label: "Explore the area", description: "Useful guides and local discoveries", to: "/guides", keywords: "history outdoors parks hike walking visitor tourism things to do attractions", pilotOnly: true },
+  { key: "fish", label: "Fish fry", description: "Find the Friday fish fry guide", to: "/eats/fish-fry", keywords: "fish fry friday dinner food restaurant", pilotOnly: true },
+  { key: "shore", label: "Walk the Shore Path", description: "Parking, routes and narrated stops", to: "/guides/lake-geneva-shore-path", keywords: "shore path trail walk hiking lake path parking", pilotOnly: true },
+  { key: "voices", label: "Community voices", description: "Stories from around town", to: "/community/voices", keywords: "history stories essays memories voices" },
+  { key: "deals", label: "Local offers", description: "Deals and specials", to: "/deals", keywords: "deal deals coupons discount sale specials savings" },
+  { key: "share", label: "Share something local", description: "Submit an event, shout-out or story tip", to: "/submit", keywords: "submit share announcement event tip business update contribute" },
+  { key: "homes", label: "Local real estate", description: "Housing market and neighborhood information", to: "/market-report", keywords: "homes housing real estate market house sale property", pilotOnly: true },
+];
+
+export function localDestinations(cityId: string) {
+  return destinations.filter(item => !item.pilotOnly || cityId === "default");
+}
+
+function normalize(value: string) {
+  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+export function matchesLocalQuery(query: string, values: readonly (string | null | undefined)[]) {
+  const terms = normalize(query).split(" ").filter(Boolean);
+  const haystack = normalize(values.filter(Boolean).join(" "));
+  return terms.every(term => haystack.includes(term));
+}
+
+export function findDestinations(cityId: string, query: string) {
+  if (!normalize(query)) return [];
+  return localDestinations(cityId).filter(item => matchesLocalQuery(query, [item.label, item.description, item.keywords]));
+}
+
+export function localSearchPath(path: "/directory" | "/events", query: string) {
+  const q = query.trim().slice(0, 100);
+  return q ? path + "?q=" + encodeURIComponent(q) : path;
+}

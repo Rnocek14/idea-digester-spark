@@ -1,4 +1,5 @@
 import { discoveryPath,eventGuide } from "@/lib/eventGuide";
+import LocalDiscovery from "@/components/LocalDiscovery";
 import type {EventRow} from "@/lib/eventUtils";
 import { SHORE_PATH_MAP_MILES } from "@/lib/shorePathPlanning";
 import { useState, useEffect, useRef } from "react";
@@ -222,7 +223,8 @@ const GEO_TIER_LABELS = {
 } as const;
 
 const LakeGenevaV2 = () => {
-  const { id: cityId } = useCityConfig();
+  const city = useCityConfig();
+  const cityId = city.id;
   const isMobile = useIsMobile();
   
   // View mode state for merged V1 features
@@ -445,35 +447,22 @@ const LakeGenevaV2 = () => {
   return (
     <PageShell fullWidth>
       <PageMeta
-        title="Lake Geneva Brief – Today's Local News & Things To Do"
-        description="Today's local news, civic updates, events, dining, and nightlife in Lake Geneva, Wisconsin — curated daily."
+        title={`${city.site_name} – Local News, Events & Community`}
+        description={`Find local news, events, businesses, dining and community updates in ${city.city_name}.`}
         path="/"
         ogImage={HOME_SOCIAL_IMAGE}
         keywords={LG_ALL_KEYWORDS}
         jsonLd={{
           "@context": "https://schema.org",
           "@type": "WebSite",
-          "name": "Lake Geneva Brief",
-          "url": `${getSiteOrigin()}/`,
-          "potentialAction": {
-            "@type": "SearchAction",
-            "target": `${getSiteOrigin()}/?q={search_term_string}`,
-            "query-input": "required name=search_term_string"
-          }
+          "name": city.site_name,
+          "url": `${getSiteOrigin()}/`
         }}
       />
       <StickySubscribeBanner />
-      {/* Visible masthead H1 — describes the site for readers and crawlers alike. */}
-      <div className="w-full px-4 sm:px-6 lg:px-6 xl:px-8 pt-5">
-        <h1 className="font-display text-lg sm:text-xl text-slate-900 leading-snug">
-          Lake Geneva Brief
-          <span className="block text-sm sm:text-base font-normal text-slate-700 mt-0.5">
-            Today's local news, events, dining, and community guide for Lake Geneva, Wisconsin
-          </span>
-        </h1>
-      </div>
+      <LocalDiscovery stories={stories} />
       {/* Three-Column Layout - Full width responsive with generous spacing */}
-      <div className="w-full px-4 sm:px-6 lg:px-6 xl:px-8 py-6">
+      <div className="mx-auto w-full max-w-[1500px] px-4 sm:px-6 xl:px-8 pb-6">
         <div className="grid grid-cols-1 xl:grid-cols-[260px_1fr_260px] 2xl:grid-cols-[300px_1fr_300px] gap-6">
           
           {/* ========== LEFT COLUMN: LIVE (LOCKED) ========== */}
@@ -512,21 +501,10 @@ const LakeGenevaV2 = () => {
           </aside>
 
           {/* ========== CENTER COLUMN: LATEST (SCROLLABLE) ========== */}
-          <main className="min-w-0 w-full px-6 xl:px-10">
+          <section aria-label="Local briefing and community" className="min-w-0 w-full px-0 sm:px-2 xl:px-8">
             {/* Mobile: LIVE section */}
             <div className="xl:hidden mb-8">
               <LiveColumnHeader />
-              {/* Static LCP candidate: rendered before the data-dependent
-                  widgets so the first meaningful paint doesn't wait on fetches. */}
-              <Link
-                to="/guides/lake-geneva-shore-path"
-                className="mt-4 block rounded-md border border-slate-200 bg-gradient-to-br from-sky-50 to-stone-50 p-4 hover:border-blue-500 transition-colors"
-              >
-                <p className="text-[10px] font-mono uppercase tracking-widest text-lake-deep">Featured Guide</p>
-                <p className="mt-1 font-display text-base text-slate-900 leading-snug">Walk the Shore Path</p>
-                <p className="mt-1 text-xs text-slate-600 leading-relaxed">{SHORE_PATH_MAP_MILES} miles on the official map — parking, short walks, and 16 narrated stops.</p>
-                <span className="mt-2 inline-block text-xs font-medium text-blue-600">Open the guide →</span>
-              </Link>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
                 <div className="bg-white rounded-xs border border-slate-200 p-3">
                   <WeatherWidget />
@@ -535,12 +513,10 @@ const LakeGenevaV2 = () => {
               </div>
             </div>
 
-            <div className="xl:hidden mt-6 mb-6 p-5 bg-stone-50 border border-slate-200 rounded-md">
+            <div className="xl:hidden mb-6 p-4 bg-white border border-slate-200 rounded-lg">
               <div className="flex items-baseline justify-between mb-4">
-                <span className="text-xs font-mono uppercase tracking-wider text-slate-600 font-semibold">[WHAT'S ON]</span>
-                <a href="#later-mobile" className="text-xs font-mono text-blue-600 hover:underline py-2 -my-2">
-                  See all plans →
-                </a>
+                <span className="font-display text-lg font-semibold text-slate-900">Things to do</span>
+                <Link to="/events" className="inline-flex min-h-11 items-center text-sm font-medium text-blue-700 hover:underline">All events →</Link>
               </div>
               {/* Mobile plans block: the nightlife-only "Tonight" query is empty most
                   weekdays, so mobile always read "Nothing scheduled tonight". Use the
@@ -551,10 +527,10 @@ const LakeGenevaV2 = () => {
             </div>
 
             {/* LATEST Header - L-L-L mnemonic consistency */}
-            <div className="pb-3 border-b-4 border-blue-600 mb-6">
+            <div id="latest" className="scroll-mt-4 pb-3 border-b-2 border-slate-900 mb-6">
               <div className="flex items-baseline justify-between">
-                <h2 className="text-sm font-black uppercase tracking-[0.15em] text-black">LATEST</h2>
-                <span className="text-[10px] font-mono text-blue-600 uppercase">[LOCAL BRIEFING]</span>
+                <h2 className="font-display text-xl font-semibold text-slate-900">Latest local news</h2>
+                <span className="text-xs text-slate-600">Local briefing</span>
               </div>
               <p className="text-[10px] font-mono text-slate-500 mt-1">
                 What locals should know · {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()}
@@ -779,7 +755,7 @@ const LakeGenevaV2 = () => {
                     register nobody finds stays empty. */}
                 <ShorePathRegisterBlock />
                 {/* Rotating business spotlight (Phase 3 — Business Story Engine) */}
-                <BusinessStoryBlock />
+
                 {/* Editorial greeting — one warm line to set publication voice */}
                 <p className="text-base sm:text-lg text-slate-700 leading-relaxed font-serif italic">
                   {(() => {
@@ -866,7 +842,7 @@ const LakeGenevaV2 = () => {
             )}
 
             {/* COMMUNITY DESK — people contributing back, between editorial arc and utility */}
-            {viewMode === 'all' && <CommunityDeskBlock />}
+            {viewMode === 'all' && <div id="community"><BusinessStoryBlock /><CommunityDeskBlock /></div>}
 
             {/* COMING UP — Tonight / This Weekend / Next Week */}
             {viewMode === 'all' && <ComingUpRail />}
@@ -1203,7 +1179,7 @@ const LakeGenevaV2 = () => {
                 <BriefSubscribeForm placement="v2-footer" />
               </div>
             </section>
-          </main>
+          </section>
 
           {/* ========== RIGHT COLUMN: LATER (LOCKED) ========== */}
           <aside className="hidden xl:block border-l border-slate-200">
