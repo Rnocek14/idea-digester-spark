@@ -238,10 +238,14 @@ function TipForm({ business = false, notice = false, photo = false, directory = 
   const [v, setV] = useState<Record<string, string>>({});
   const [hp, setHp] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [ready,setReady]=useState(false),[receipt,setReceipt]=useState("");
+  useEffect(()=>setReady(true),[]);
   const set = (k: string, val: string) => setV((p) => ({ ...p, [k]: val }));
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if(!ready||submitting)return;
+    setReceipt("");
     if (!v["body"] || v["body"].length < 4) {
       toast.error("Tell us a little more.");
       return;
@@ -255,7 +259,7 @@ function TipForm({ business = false, notice = false, photo = false, directory = 
         submitter_name: v["submitter_name"] || undefined,
         submitter_email: v["submitter_email"] || undefined,
       });
-      toast.success(notice?"Notice request received for editorial review.":photo?"Photo suggestion received for rights review.":directory?"Listing suggestion received for review.":business?"Business update received for editorial review.":"Got it. Thanks for the tip.");
+      setReceipt(notice?"Notice request received for editorial review.":photo?"Photo suggestion received for rights review.":directory?"Listing suggestion received for review.":business?"Business update received for editorial review.":"Got it. Thanks for the tip.");
       setV({});
     } catch (err: any) {
       toast.error(err?.message || "Could not submit. Try again.");
@@ -265,7 +269,8 @@ function TipForm({ business = false, notice = false, photo = false, directory = 
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-3">
+    <form onSubmit={onSubmit} data-ready={ready?"true":"false"}>
+      <fieldset disabled={!ready||submitting} className="min-w-0 space-y-3">
       <HoneyPot value={hp} onChange={setHp} />
       <div>
         {notice&&<label className="mb-3 block text-sm font-medium">Notice type<select aria-label="Notice type" value={noticeKind} onChange={e=>setNoticeKind(e.target.value)} className="mt-1 min-h-11 w-full rounded border px-3">{NOTICE_TYPES.map(t=><option key={t.key} value={t.key}>{t.label}</option>)}</select></label>}
@@ -288,6 +293,8 @@ function TipForm({ business = false, notice = false, photo = false, directory = 
       <Button type="submit" disabled={submitting} className="w-full sm:w-auto">
         {submitting ? "Sending…" : notice?"Send notice for review":photo?"Send photo suggestion":directory?"Send listing suggestion":business?"Send business update":"Send tip"}
       </Button>
+      </fieldset>
+      {receipt&&<p role="status" className="mt-3 rounded-md bg-brief-selected p-3 text-sm font-semibold text-brief-ink">{receipt}</p>}
     </form>
   );
 }
