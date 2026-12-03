@@ -7,6 +7,7 @@ import { matchesLocalQuery } from "@/lib/localDiscovery";
 import { isDiningPlace } from "@/lib/residentFlow";
 import { publicRecordId } from "@/lib/localSharing";
 import ShareLocalRecord from "@/components/ShareLocalRecord";
+import FavoritePlaceButton from "@/components/FavoritePlaceButton";
 import { Search } from "lucide-react";
 import PageShell from "@/components/PageShell";
 import { PageMeta } from "@/components/PageMeta";
@@ -142,6 +143,7 @@ const PublicDirectory = () => {
           </div>
         </header>
 
+        <Link to="/?section=explore#local-favorites" className="mb-2 inline-flex min-h-11 items-center text-sm font-semibold text-brief-accent hover:underline">My favorite places →</Link>
         {focused && <Link to="/directory" className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold text-brief-accent hover:underline">← Browse all local places</Link>}
         {/* Filters */}
         {!focused&&<section className="mb-6 space-y-4 rounded-lg border border-slate-200 bg-white p-4">
@@ -263,7 +265,7 @@ const PublicDirectory = () => {
 
                     </div>
 
-                    <ShareLocalRecord kind="place" id={business.id} title={business.name}/>
+                    <div className="flex flex-wrap gap-2"><FavoritePlaceButton cityId={city.id} id={business.id} name={business.name}/><ShareLocalRecord kind="place" id={business.id} title={business.name}/></div>
                     {business.website && (
                       <div>
                         <a

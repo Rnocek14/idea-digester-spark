@@ -1,6 +1,8 @@
 import { discoveryPath,eventGuide } from "@/lib/eventGuide";
 import LocalDiscovery from "@/components/LocalDiscovery";
 import TownDiscoveries from "@/components/TownDiscoveries";
+import LocalFavorites from "@/components/LocalFavorites";
+import LocalPassport from "@/components/LocalPassport";
 import TownSectionNav from "@/components/TownSectionNav";
 import { resolveTownSection, type TownSection } from "@/lib/townExperience";
 import { townDateLabel } from "@/lib/localDiscovery";
@@ -255,7 +257,7 @@ const LakeGenevaV2 = () => {
 
   useEffect(() => {
     const anchor = location.hash.replace(/^#/, "");
-    if (section === "explore" && ["know-the-lake", "community", "town-explore"].includes(anchor)) {
+    if (section === "explore" && ["know-the-lake", "community", "town-explore", "local-favorites", "local-passport"].includes(anchor)) {
       requestAnimationFrame(() => document.getElementById(anchor)?.scrollIntoView({ block: "start" }));
     }
   }, [section, location.hash]);
@@ -534,12 +536,15 @@ const LakeGenevaV2 = () => {
                   <p className="mt-1 text-sm leading-relaxed text-[#59655b]">Local favorites, stories and everyday discoveries.</p>
                 </div>
                 <TownDiscoveries full />
+                <nav aria-label="Your community traditions" className="mb-4 flex flex-wrap gap-2">{[{label:"Favorites",path:"local-favorites"},{label:"Passport",path:"local-passport"}].map(item=><Link key={item.path} to={"/?section=explore#"+item.path} className="inline-flex min-h-11 items-center rounded-md border border-[#ded9cb] bg-[#fffdf8] px-3 text-sm font-semibold text-brief-accent">{item.label}</Link>)}</nav>
                 <div aria-label="Browse local categories" className="mb-5 grid grid-cols-2 gap-2">
                   {[{label:"Food & drink",path:"/eats"},{label:"Local shops & services",path:"/directory"},{label:"Things to do",path:"/events"},{label:"Local jobs",path:"/jobs"},{label:"Local offers",path:"/deals"},{label:"Our community",path:"/community/local-love"},...(cityId==="default"?[{label:"History & local guides",path:"/guides"},{label:"Life around the lake",path:"/guides/lake-geneva-shore-path"}]:[])].map(item=><Link key={item.path} to={item.path} className="flex min-h-12 items-center rounded-lg border border-[#ded9cb] bg-[#fffdf8] px-3 py-2 text-sm font-semibold text-brief-accent hover:bg-brief-selected">{item.label}</Link>)}
                 </div>
                 <div id="community" className="scroll-mt-24">
                   <BusinessStoryBlock />
                   <CommunityDeskBlock />
+                  <LocalFavorites />
+                  <LocalPassport />
                   {cityId === "default" && <><LakeBeatLine /><HistoryTodayBlock /><ShorePathRegisterBlock /></>}
                 </div>
                 <NowHiringWidget />
