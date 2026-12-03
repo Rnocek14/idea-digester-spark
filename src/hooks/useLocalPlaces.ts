@@ -10,7 +10,7 @@ export function useLocalPlaces(enabled = true) {
     enabled,
     queryFn: async () => {
       const { data, error } = await supabase.from("business_profiles")
-        .select("id,name,category,address,description")
+        .select("id,name,category,categories,address,description")
         .eq("city_id", city.id).eq("status", "active")
         .or("is_hidden.is.null,is_hidden.eq.false")
         .is("merged_into_id", null).order("id").limit(500);

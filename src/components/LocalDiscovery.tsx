@@ -1,3 +1,4 @@
+import { placeTypeLabels } from "@/lib/placeCategories";
 import { localSearchScore,rankLocalPlaces,placeSearchScore } from "@/lib/localSearchRanking";
 import { localRecordPath } from "@/lib/localSharing";
 import { useEffect, useRef, useState } from "react";
@@ -92,7 +93,7 @@ export default function LocalDiscovery({ stories = [], now }: { stories?: Search
                   places: matchedPlaces.length > 0 && <div key="places" data-search-group="places">
                 <h2 className="mb-2 text-xs font-semibold text-[#5c685f]">Local places · {rankedPlaces.length} listed</h2>
                 <ul className="divide-y divide-[#e6e2d8]">
-                  {matchedPlaces.map(place => <li key={place.id}><Link to={localRecordPath("place",place.id)} className="flex min-h-12 items-center justify-between gap-3 py-2 text-sm font-semibold text-brief-ink hover:underline"><span className="min-w-0 break-words">{place.name}<span className="block text-xs font-normal text-[#5c685f]">{place.address || place.category}</span></span><ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-[#627066]"/></Link></li>)}
+                  {matchedPlaces.map(place => <li key={place.id}><Link to={localRecordPath("place",place.id)} className="flex min-h-12 items-center justify-between gap-3 py-2 text-sm font-semibold text-brief-ink hover:underline"><span className="min-w-0 break-words">{place.name}<span className="block text-xs font-normal text-[#5c685f]">{[placeTypeLabels(place.categories).slice(0,2).join(" · "),place.address||place.category].filter(Boolean).join(" · ")}</span></span><ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-[#627066]"/></Link></li>)}
                 </ul>
               </div>,
                   events: matchedEvents.length > 0 && <div key="events" data-search-group="events">
@@ -117,6 +118,7 @@ export default function LocalDiscovery({ stories = [], now }: { stories?: Search
                 {!eventIntent && <Link to={localSearchPath("/directory", query)} className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-[#ded9cb] bg-white p-3 text-sm font-medium hover:bg-[#f4f2e9]"><span className="min-w-0 break-words">Search local businesses for “{query}”</span><ArrowRight className="h-4 w-4 shrink-0" /></Link>}
                 <Link to={localEventSearchPath(query)} className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-[#ded9cb] bg-white p-3 text-sm font-medium hover:bg-[#f4f2e9]"><span className="min-w-0 break-words">{allMatchedEvents.length ? "View all " + allMatchedEvents.length + " matching events" : "Search events for “" + query + "”"}</span><ArrowRight className="h-4 w-4 shrink-0" /></Link>
               </div>
+              {city.id==="default"&&showListings&&!places.isPending&&!events.isPending&&!places.isFetching&&!events.isFetching&&!places.isError&&!events.isError&&!matchedPlaces.length&&!matchedEvents.length&&!matchingStories.length&&<p className="text-sm text-slate-600">Missing a place or activity? <Link to="/submit?kind=tip&topic=directory" className="inline-flex min-h-11 items-center font-semibold text-brief-accent underline">Tell the Brief what to add.</Link></p>}
               {showListings && (places.isPending || events.isPending || places.isFetching || events.isFetching) && <p role="status" className="text-xs text-[#5c685f]">Checking local listings…</p>}
               {!results.length && !matchingStories.length && !matchedPlaces.length && !matchedEvents.length && !places.isFetching && !events.isFetching && (!showListings || (!places.isPending && !events.isPending)) && <p role="status" className="text-sm text-[#5c685f]">{places.isError || events.isError ? "Some local listings are temporarily unavailable. Try the directory or calendar." : "No matching local listings in our current index. Try the directory or calendar above."}</p>}
             </div>

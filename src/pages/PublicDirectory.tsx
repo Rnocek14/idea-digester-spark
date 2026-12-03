@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Link, useNavigate, useSearchParams } from "@/lib/router-compat";
 import { useCityConfig } from "@/hooks/useCityConfig";
 import { placeSearchScore } from "@/lib/localSearchRanking";
+import { placeTypeLabels } from "@/lib/placeCategories";
 import { isDiningPlace } from "@/lib/residentFlow";
 import { publicRecordId } from "@/lib/localSharing";
 import ShareLocalRecord from "@/components/ShareLocalRecord";
@@ -17,6 +18,7 @@ type Business = {
   id: string;
   name: string;
   category: string | null;
+  categories: string[] | null;
   description: string | null;
   logo_url: string | null;
   website: string | null;
@@ -52,7 +54,7 @@ const PublicDirectory = () => {
     queryFn: async () => {
       let request = supabase
         .from("business_profiles")
-        .select("id,name,category,description,logo_url,website,phone,address,status,is_featured")
+        .select("id,name,category,categories,description,logo_url,website,phone,address,status,is_featured")
         .eq("city_id", city.id)
         .eq("status", "active")
         .or("is_hidden.is.null,is_hidden.eq.false")
@@ -189,7 +191,7 @@ const PublicDirectory = () => {
           <div className="rounded-xs border border-dashed border-slate-200 bg-white/60 p-6 text-sm text-slate-500 shadow-xs">
             <p>{focused?"This listing is unavailable or no longer published in this edition.":"No matching businesses. Try a different search or clear your filters."}</p>
             {focused?<Link to="/directory" className="mt-2 inline-flex min-h-11 items-center font-semibold text-brief-accent underline">Find another local place</Link>:<button type="button" className="mt-2 min-h-11 font-semibold text-blue-700 underline" onClick={() => { setQuery(""); setActiveCategory("all"); }}>Clear filters</button>}
-            <p className="mt-2">Missing a local business? <Link to="/submit?kind=tip&topic=business" className="font-semibold text-blue-700 underline">Tell us about it.</Link></p>
+            <p className="mt-2">Missing a local business? <Link to={city.id==="default"?"/submit?kind=tip&topic=directory":"/submit?kind=tip"} className="font-semibold text-blue-700 underline">Tell us about it.</Link></p>
           </div>
         )}
 
@@ -237,6 +239,7 @@ const PublicDirectory = () => {
                           {business.category}
                         </p>
                       )}
+                      {placeTypeLabels(business.categories).length>0 && <p className="text-xs text-brief-accent">Listed types: {placeTypeLabels(business.categories).join(" · ")}</p>}
                       {business.description && (
                         <p className="line-clamp-3 text-sm leading-relaxed text-slate-600">
                           {business.description}
@@ -247,6 +250,8 @@ const PublicDirectory = () => {
 
                   {/* Contact / actions */}
                   <div className="mt-4 space-y-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                    {focused&&<p>Directory information may change. Confirm hours, services and availability directly with the business.</p>}
+                    {focused&&city.id==="default"&&<Link to="/submit?kind=tip&topic=directory" className="inline-flex min-h-11 items-center text-sm font-semibold text-brief-accent underline">Suggest a listing correction</Link>}
                     <div className="flex flex-wrap gap-x-4 gap-y-1">
                       {business.address && (
                         <span className="flex items-center gap-1">
