@@ -5,7 +5,7 @@ import { Link } from "@/lib/router-compat";
 import { useCityConfig } from "@/hooks/useCityConfig";
 import { useLocalPlaces } from "@/hooks/useLocalPlaces";
 import { useDiscoveryEvents } from "@/hooks/useDiscoveryEvents";
-import { findDestinations, localSearchPath, matchesLocalQuery, townDateLabel } from "@/lib/localDiscovery";
+import { findDestinations, localSearchPath, localSearchExamples, localEventSearchParams, localEventSearchPath, matchesLocalQuery, townDateLabel } from "@/lib/localDiscovery";
 import { discoveryPath, eventGuide, eventPath } from "@/lib/eventGuide";
 import TownPhoto from "@/components/TownPhoto";
 import { matchesDiscovery,readDiscoveryFilters } from "@/lib/discoveryFilters";
@@ -26,7 +26,9 @@ export default function LocalDiscovery({ stories = [], now }: { stories?: Search
   const results = findDestinations(city.id, query);
   const matchingStories = searching ? stories.filter(s => !s.event_date && s.title && matchesLocalQuery(query, [s.title, s.category, s.geo_label])).slice(0, 6) : [];
   const matchedPlaces = showListings ? (places.data ?? []).filter(p => matchesLocalQuery(query, [p.name,p.category,p.address,p.description])).slice(0,4) : [];
-  const eventFilters = readDiscoveryFilters(new URLSearchParams({q:query}));
+  const eventParams = localEventSearchParams(query);
+  const eventIntent = eventParams.has("when") || eventParams.has("category");
+  const eventFilters = readDiscoveryFilters(eventParams);
   const allMatchedEvents = showListings ? (events.data ?? []).filter(e => matchesDiscovery(e,eventFilters,events.today)) : [];
   const matchedEvents = allMatchedEvents.slice(0,4);
   const photo = townMastheadPhoto(city.id);
@@ -59,6 +61,17 @@ export default function LocalDiscovery({ stories = [], now }: { stories?: Search
               {searching && <button type="submit" className="min-h-11 shrink-0 rounded-md bg-brief-accent px-2.5 text-xs font-semibold text-white">Search</button>}
             </span>
           </form>
+          <div role="group" aria-label="Try a local search" className="mt-1 flex flex-wrap items-center gap-1">
+            <span className="mr-0.5 text-xs font-medium text-[#59655b]">Try:</span>
+            {localSearchExamples(city.id).map(example => {
+              const active = query.trim().toLowerCase() === example.toLowerCase();
+              return <button key={example} type="button" disabled={!ready} aria-pressed={active}
+                onClick={() => setQuery(active ? "" : example.toLowerCase())}
+                className={"min-h-11 rounded-full border px-2 text-xs font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brief-secondary " + (active ? "border-brief-accent bg-brief-selected text-brief-ink" : "border-[#ded9cb] bg-white text-brief-accent hover:bg-brief-hover")}>
+                {example}
+              </button>;
+            })}
+          </div>
           {searching ? (
             <div id="local-search-results" ref={resultRef} tabIndex={-1} className="mt-4 space-y-4 outline-none" aria-label="Local search results">
               <p className="text-sm font-semibold text-brief-ink">Results for “{query.trim()}”</p>
@@ -89,8 +102,8 @@ export default function LocalDiscovery({ stories = [], now }: { stories?: Search
                 </ul>
               </div>}
               <div className="grid gap-2 sm:grid-cols-2">
-                <Link to={localSearchPath("/directory", query)} className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-[#ded9cb] bg-white p-3 text-sm font-medium hover:bg-[#f4f2e9]"><span className="min-w-0 break-words">Search local businesses for “{query}”</span><ArrowRight className="h-4 w-4 shrink-0" /></Link>
-                <Link to={localSearchPath("/events", query)} className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-[#ded9cb] bg-white p-3 text-sm font-medium hover:bg-[#f4f2e9]"><span className="min-w-0 break-words">{allMatchedEvents.length ? "View all " + allMatchedEvents.length + " matching events" : "Search events for “" + query + "”"}</span><ArrowRight className="h-4 w-4 shrink-0" /></Link>
+                {!eventIntent && <Link to={localSearchPath("/directory", query)} className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-[#ded9cb] bg-white p-3 text-sm font-medium hover:bg-[#f4f2e9]"><span className="min-w-0 break-words">Search local businesses for “{query}”</span><ArrowRight className="h-4 w-4 shrink-0" /></Link>}
+                <Link to={localEventSearchPath(query)} className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-[#ded9cb] bg-white p-3 text-sm font-medium hover:bg-[#f4f2e9]"><span className="min-w-0 break-words">{allMatchedEvents.length ? "View all " + allMatchedEvents.length + " matching events" : "Search events for “" + query + "”"}</span><ArrowRight className="h-4 w-4 shrink-0" /></Link>
               </div>
               {showListings && (places.isPending || events.isPending || places.isFetching || events.isFetching) && <p role="status" className="text-xs text-[#5c685f]">Checking local listings…</p>}
               {!results.length && !matchingStories.length && !matchedPlaces.length && !matchedEvents.length && !places.isFetching && !events.isFetching && (!showListings || (!places.isPending && !events.isPending)) && <p role="status" className="text-sm text-[#5c685f]">{places.isError || events.isError ? "Some local listings are temporarily unavailable. Try the directory or calendar." : "No matching local listings in our current index. Try the directory or calendar above."}</p>}

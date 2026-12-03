@@ -45,6 +45,26 @@ export function findDestinations(cityId: string, query: string) {
   return localDestinations(cityId).filter(item => matchesLocalQuery(query, [item.label, item.description, item.keywords]));
 }
 
+/** Short, recognizable examples of real searches, not another navigation menu. */
+export function localSearchExamples(cityId: string) {
+  return cityId === "default"
+    ? ["Fish fry", "Live music", "Weekend", "Coffee"]
+    : ["Coffee", "Live music", "Weekend", "Local jobs"];
+}
+
+/** Interpret a few clear calendar intents; preserve free-text searches otherwise. */
+export function localEventSearchParams(query: string) {
+  const intent = normalize(query);
+  if (intent === "weekend" || intent === "this weekend") return new URLSearchParams({when:"weekend"});
+  if (intent === "live music") return new URLSearchParams({category:"music"});
+  return new URLSearchParams(query.trim() ? {q:query.trim().slice(0,100)} : {});
+}
+export function localEventSearchPath(query:string) {
+  const params = localEventSearchParams(query);
+  if (params.has("q")) return localSearchPath("/events", query);
+  return params.size ? "/events?" + params.toString() : "/events";
+}
+
 export function localSearchPath(path: "/directory" | "/events", query: string) {
   const q = query.trim().slice(0, 100);
   return q ? path + "?q=" + encodeURIComponent(q) : path;

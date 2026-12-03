@@ -411,8 +411,18 @@ async function main() {
           stage='event listing search'
           await search.fill('Community Art Evening')
           await discover.getByRole('link',{name:/Community Art Evening/}).first().waitFor({state:'visible'})
+          stage='search examples'
+          const examples=discover.getByRole('group',{name:'Try a local search'})
+          await examples.getByRole('button',{name:'Fish fry',exact:true}).waitFor()
+          await examples.getByRole('button',{name:'Weekend',exact:true}).click()
+          if(await search.inputValue()!=='weekend')throw Error('Example did not fill the search')
+          await discover.getByRole('link',{name:/This weekend Make a plan/}).waitFor()
+          if(!await discover.locator('a[href*="when=weekend"]').count())throw Error('Weekend search did not use date filter')
+          await examples.getByRole('button',{name:'Live music',exact:true}).click()
+          await discover.getByRole('link',{name:/Live Music: Test Acoustic Trio/}).first().waitFor()
+          await examples.getByRole('button',{name:'Fish fry',exact:true}).click()
+          if(await search.inputValue()!=='fish fry')throw Error('Fish fry shortcut did not populate query')
           stage='topic search'
-          await search.fill('fish fry')
           await discover.getByRole('link',{name:/^Fish fry Find the Friday fish fry guide/i}).waitFor()
           await discover.getByRole('link',{name:/Fish Fry - Test Listing/}).first().waitFor()
           await discover.getByRole('button',{name:'Search',exact:true}).click()

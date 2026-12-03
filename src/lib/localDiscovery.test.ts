@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findDestinations, localDestinations, localSearchPath, matchesLocalQuery, townDateLabel } from "./localDiscovery";
+import { findDestinations, localDestinations, localSearchPath, matchesLocalQuery, townDateLabel, localSearchExamples, localEventSearchParams, localEventSearchPath } from "./localDiscovery";
 
 describe("local discovery", () => {
   it("matches useful intent phrases and ignores case", () => {
@@ -23,6 +23,22 @@ describe("local discovery", () => {
     expect(townDateLabel("America/Chicago", now)).toBe("Wednesday, December 2");
     expect(townDateLabel("Europe/London", now)).toBe("Thursday, December 3");
     expect(townDateLabel("invalid-zone", now)).toBe("Thursday, December 3");
+  });
+  it("offers useful local search examples without advertising another town's specialty", () => {
+    for(const city of ["default","other"]) {
+      const examples=localSearchExamples(city);
+      expect(examples.length).toBe(4);
+      expect(examples.every(q=>findDestinations(city,q).length>0)).toBe(true);
+    }
+    expect(localSearchExamples("default")).toContain("Fish fry");
+    expect(localSearchExamples("other")).not.toContain("Fish fry");
+  });
+  it("routes example searches to the same actual event filters as the calendar", () => {
+    expect(localEventSearchParams("This weekend").get("when")).toBe("weekend");
+    expect(localEventSearchPath("Weekend")).toBe("/events?when=weekend");
+    expect(localEventSearchPath("Live music")).toBe("/events?category=music");
+    expect(localEventSearchPath("Fish fry")).toBe("/events?q=Fish%20fry");
+    expect(localEventSearchPath("A & B?")).toBe("/events?q=A%20%26%20B%3F");
   });
   it("encodes search text as a single query parameter", () => {
     expect(localSearchPath("/directory", "A & B?")).toBe("/directory?q=A%20%26%20B%3F");
