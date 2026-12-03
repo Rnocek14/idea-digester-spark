@@ -177,6 +177,7 @@ async function main() {
           // Interaction smoke checks, not just SSR/layout inspection.
           // These only change browser-local state and never write production data.
           if (route === '/') {
+            await page.locator('#town-sections[data-ready="true"]').waitFor()
             await page.getByRole('navigation',{name:'Browse town sections'}).getByRole('button',{name:'Explore',exact:true}).click()
             const question = page.locator('#know-the-lake')
             await question.waitFor({ state: 'visible', timeout: 15000 })
@@ -340,6 +341,7 @@ async function main() {
           await search.waitFor()
           await discover.getByRole('heading',{name:'Around town.',exact:true}).waitFor()
           const townNav=page.getByRole('navigation',{name:'Browse town sections'})
+          await page.locator('#town-sections[data-ready="true"]').waitFor()
           stage='live panel'
           await townNav.getByRole('button',{name:'Live',exact:true}).click()
           await page.locator('#town-live').waitFor({state:'visible'})
@@ -360,6 +362,9 @@ async function main() {
           await townNav.getByRole('button',{name:'Latest',exact:true}).click()
           await page.locator('#latest').waitFor({state:'visible'})
           await page.getByRole('region',{name:'Daily local discoveries'}).waitFor()
+          stage='event listing search'
+          await search.fill('Community Art Evening')
+          await discover.getByRole('link',{name:/Community Art Evening/}).first().waitFor({state:'visible'})
           stage='topic search'
           await search.fill('fish fry')
           await discover.getByRole('link',{name:/^Fish fry/}).waitFor()

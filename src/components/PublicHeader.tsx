@@ -29,7 +29,9 @@ export const PublicHeader = ({ signupHref }: { signupHref?: string }) => {
   const city = useCityConfig();
   const location = useLocation();
   const menu = useRef<HTMLDetailsElement>(null);
-  const campaign = validCampaign(new URLSearchParams(location.search.replace(/^\?+/, "")).get("campaign"));
+  const params = new URLSearchParams(location.search.replace(/^\?+/, ""));
+  const campaign = validCampaign(params.get("campaign"));
+  const exploring = params.get("section") === "explore" || ["know-the-lake","community","town-explore"].includes(location.hash.replace(/^#/,""));
   const subscribe = signupHref || ("/" + (campaign ? "?campaign=" + campaign : "") + "#subscribe");
   useEffect(() => { if (menu.current) menu.current.open = false; }, [location.pathname, location.search]);
 
@@ -44,10 +46,15 @@ export const PublicHeader = ({ signupHref }: { signupHref?: string }) => {
           </div>
         </div>
         <nav aria-label="Main navigation" className="grid grid-cols-[.8fr_.9fr_1.2fr_1.2fr_.8fr] items-center gap-0.5 border-t border-[#e7e2d6] sm:flex sm:gap-5">
-          {primary.map(item => <NavLink key={item.to} to={item.to} end={item.to === "/" || item.label === "Explore"} className={({isActive}) =>
-            "flex min-h-11 items-center justify-center border-b-2 px-0.5 text-center text-xs font-semibold transition-colors sm:px-2 sm:text-sm " +
-            ((item.label === "Explore" ? location.pathname === "/" && new URLSearchParams(location.search.replace(/^\?+/, "")).get("section") === "explore" : isActive && !(item.to === "/" && new URLSearchParams(location.search.replace(/^\?+/, "")).get("section") === "explore")) ? "border-[#405c4d] text-[#273e39]" : "border-transparent text-[#59655b] hover:border-[#b5c2b7] hover:text-[#273e39]")
-          }>{item.label}</NavLink>)}
+          {primary.map(item => {
+            const active = item.label === "Explore" ? location.pathname === "/" && exploring
+              : item.to === "/" ? location.pathname === "/" && !exploring
+              : location.pathname === item.to || location.pathname.startsWith(item.to + "/");
+            return <NavLink key={item.to} to={item.to} end={item.to === "/" || item.label === "Explore"}
+              aria-current={active ? "page" : undefined}
+              className={"flex min-h-11 items-center justify-center border-b-2 px-0.5 text-center text-xs font-semibold transition-colors sm:px-2 sm:text-sm " +
+                (active ? "border-[#405c4d] text-[#273e39]" : "border-transparent text-[#59655b] hover:border-[#b5c2b7] hover:text-[#273e39]")}>{item.label}</NavLink>;
+          })}
           <details ref={menu} className="relative">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-0.5 text-xs font-semibold text-slate-600 hover:text-slate-900 sm:text-sm [&::-webkit-details-marker]:hidden">More<ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /></summary>
             <div className="absolute right-0 top-full z-50 w-52 rounded-lg border border-slate-200 bg-white p-1 shadow-lg sm:left-0 sm:right-auto">

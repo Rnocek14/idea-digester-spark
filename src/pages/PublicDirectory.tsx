@@ -16,7 +16,6 @@ type Business = {
   description: string | null;
   logo_url: string | null;
   website: string | null;
-  email: string | null;
   phone: string | null;
   address: string | null;
   status: string;
@@ -45,7 +44,7 @@ const PublicDirectory = () => {
     queryFn: async () => {
       const { data: businessData, error: businessError } = await supabase
         .from("business_profiles")
-        .select("id,name,category,description,logo_url,website,email,phone,address,status,is_featured")
+        .select("id,name,category,description,logo_url,website,phone,address,status,is_featured")
         .eq("city_id", city.id)
         .eq("status", "active")
         .or("is_hidden.is.null,is_hidden.eq.false")
@@ -149,7 +148,7 @@ const PublicDirectory = () => {
 
         {/* Filters */}
         <section className="mb-6 space-y-4 rounded-lg border border-slate-200 bg-white p-4">
-          <label className="block"><span className="sr-only">Search local businesses</span><span className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 focus-within:ring-2 focus-within:ring-slate-200"><Search className="h-5 w-5 shrink-0 text-slate-500" /><input type="search" maxLength={100} value={query} onChange={e => setQuery(e.target.value)} placeholder="Business name, category or location" className="min-h-12 min-w-0 flex-1 bg-transparent text-base outline-none" /></span></label>
+          <label className="block"><span className="sr-only">Search local businesses</span><span className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 focus-within:ring-2 focus-within:ring-slate-200"><Search className="h-5 w-5 shrink-0 text-slate-500" /><input type="search" aria-label="Search local businesses" maxLength={100} value={query} onChange={e => setQuery(e.target.value)} placeholder="Business name, category or location" className="min-h-12 min-w-0 flex-1 bg-transparent text-base outline-none" /></span></label>
           <div className="flex flex-wrap items-center justify-between gap-3">
             {/* Category pills */}
             <div className="flex flex-wrap gap-2">
@@ -264,15 +263,7 @@ const PublicDirectory = () => {
                           {business.phone}
                         </a>
                       )}
-                      {business.email && (
-                        <a
-                          href={`mailto:${business.email}`}
-                          className="flex items-center gap-1 hover:text-blue-700"
-                        >
-                          <span className="text-slate-500">✉️</span>
-                          {business.email}
-                        </a>
-                      )}
+
                     </div>
 
                     {business.website && (

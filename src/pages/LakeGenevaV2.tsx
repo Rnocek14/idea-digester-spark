@@ -229,6 +229,7 @@ const LakeGenevaV2 = () => {
   const selectSection = (next: TownSection) => {
     const params = new URLSearchParams(searchParams);
     params.set("section", next);
+    if (next === "latest") params.delete("category");
     setSearchParams(params, { replace: true });
     if (next === "latest") setViewMode("all");
     document.getElementById("town-sections")?.scrollIntoView({ block: "start", behavior: "instant" });
