@@ -1,4 +1,5 @@
 import {localSearchScore} from "./localSearchRanking";
+import {localEventSearchParams} from "./localDiscovery";
 import {addCalendarDays,weekendBounds} from "./briefEditorial";
 import {eventGuide,isMusicListing,venueKey} from "./eventGuide";
 import {type EventRow} from "./eventUtils";
@@ -22,17 +23,20 @@ export function matchesTopic(e:EventRow,topic:string){
 }
 export function matchesDiscovery(e:EventRow,f:DiscoveryFilter,today:string){
  if(!e.event_date||e.event_date<today)return false;
+ const intent=localEventSearchParams(f.q);
+ const when=f.when!=="all"?f.when:intent.get("when")||"all";
+ const topic=f.topic!=="all"?f.topic:intent.get("category")||"all";
  const w=weekendBounds(today);
- if(f.when==="today"&&e.event_date!==today)return false;
- if(f.when==="tomorrow"&&e.event_date!==addCalendarDays(today,1))return false;
- if(f.when==="weekend"&&(e.event_date<w.friday||e.event_date>w.sunday))return false;
- if(f.when==="week"&&e.event_date>addCalendarDays(today,6))return false;
+ if(when==="today"&&e.event_date!==today)return false;
+ if(when==="tomorrow"&&e.event_date!==addCalendarDays(today,1))return false;
+ if(when==="weekend"&&(e.event_date<w.friday||e.event_date>w.sunday))return false;
+ if(when==="week"&&e.event_date>addCalendarDays(today,6))return false;
  if(f.geo==="local"&&e.geo_tier!==1||f.geo==="area"&&e.geo_tier!==2)return false;
  if(f.venue&&venueKey(e)!==f.venue)return false;
- if(!matchesTopic(e,f.topic))return false;
+ if(!matchesTopic(e,topic))return false;
  return eventSearchScore(e,f.q)>=0;
 }
 export function eventSearchScore(e:EventRow,q:string){
  const g=eventGuide(e);
- return localSearchScore(q,{title:g.title,context:[g.venue,g.performer,e.geo_label,g.address],keywords:[e.category]});
+ return localSearchScore(localEventSearchParams(q).get("q")||"",{title:g.title,context:[g.venue,g.performer,e.geo_label,g.address],keywords:[e.category]});
 }

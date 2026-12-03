@@ -42,12 +42,12 @@ export function matchesLocalQuery(query:string,values:readonly (string|null|unde
 export function findDestinations(cityId:string,query:string){
   if(!normalizeSearch(query))return [];
   const params=localEventSearchParams(query),topic=params.get("category"),when=params.get("when");
-  const boost=(key:string)=>key==="music"&&topic==="music"?1200:key==="weekend"&&when==="weekend"&&!topic?1200:key==="events"&&when&&!topic?600:0;
+  const boost=(key:string)=>key==="music"&&topic==="music"?1200:key==="weekend"&&when==="weekend"&&!topic?1200:key==="events"&&(when||topic)&&topic!=="music"?600:0;
   return localDestinations(cityId).map(item=>{
     const score=localSearchScore(query,{title:item.label,context:[item.description],keywords:[item.keywords]});
     return {item,score:boost(item.key)?Math.max(0,score)+boost(item.key):score};
   }).filter(x=>x.score>=0).sort((a,b)=>b.score-a.score||a.item.label.localeCompare(b.item.label)).map(({item})=>
-    (item.key==="music"&&topic==="music")||(item.key==="weekend"&&when==="weekend")||(item.key==="events"&&when)?{...item,to:localEventSearchPath(query)}:item
+    (item.key==="music"&&topic==="music")||(item.key==="weekend"&&when==="weekend")||(item.key==="events"&&(when||topic))?{...item,to:localEventSearchPath(query)}:item
   ).slice(0,5);
 }
 
@@ -64,7 +64,7 @@ export function localSearchExamples(cityId: string) {
 export function localEventSearchParams(query:string){
   let intent=searchWords(query).join(" ");
   const params=new URLSearchParams();
-  const music=/\b(?:live music|live entertainment|concerts?|gigs?)\b/;
+  const music= /^(?:music)$/.test(intent)||/\bmusic (?:this )?(?:weekend|today|tonight|tomorrow)\b/.test(intent) ? /\bmusic\b/ : /\b(?:live music|live entertainment|concerts?|gigs?)\b/;
   const family=/\b(?:family friendly|family activities|kids activities|things do with kids|family events|kids events)\b/;
   const community=/\b(?:community events|community gatherings)\b/;
   const dates:readonly [string,RegExp][]=[

@@ -419,7 +419,12 @@ async function main() {
           await discover.getByRole('link',{name:/This weekend Make a plan/}).waitFor()
           if(!await discover.locator('a[href*="when=weekend"]').count())throw Error('Weekend search did not use date filter')
           await examples.getByRole('button',{name:'Live music',exact:true}).click()
-          await discover.getByRole('link',{name:/Live Music: Test Acoustic Trio/}).first().waitFor()
+          await discover.getByRole('link',{name:/Live Music: Another Venue/}).first().waitFor()
+          await search.fill('live music at Other Hall')
+          await discover.getByRole('link',{name:/Live Music: Another Venue/}).first().waitFor()
+          if(!await discover.locator('a[href*="category=music"][href*="q=other"]').count())throw Error('Natural music search lost the venue filter')
+          await search.fill('Community Art Evenng')
+          await discover.getByRole('link',{name:/Community Art Evening/}).first().waitFor()
           await examples.getByRole('button',{name:'Fish fry',exact:true}).click()
           if(await search.inputValue()!=='fish fry')throw Error('Fish fry shortcut did not populate query')
           stage='topic search'

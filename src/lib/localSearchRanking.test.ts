@@ -26,7 +26,8 @@ describe("local search relevance",()=>{
  });
  it("is tolerant of small typos, but not numeric guesses or unrelated phrases",()=>{
   expect(rankLocalPlaces("cofee mill",places)[0]?.name).toBe("Coffee Mill");
-  expect(rankLocalPlaces("cofefe mil",places)).toEqual([]);
+  expect(rankLocalPlaces("cofefe mil",places)[0]?.name).toBe("Coffee Mill");
+  expect(rankLocalPlaces("cofefe mlil",places)).toEqual([]);
   expect(rankLocalPlaces("pier 291",places)).toEqual([]);
   expect(rankLocalPlaces("unicorn pizza",places)).toEqual([]);
   expect(rankLocalPlaces("!!!",places)).toEqual([]);

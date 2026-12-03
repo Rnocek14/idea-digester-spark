@@ -39,6 +39,13 @@ describe("local discovery", () => {
     expect(localEventSearchPath("Live music")).toBe("/events?category=music");
     expect(localEventSearchPath("Fish fry")).toBe("/events?q=Fish%20fry");
     expect(localEventSearchPath("A & B?")).toBe("/events?q=A%20%26%20B%3F");
+    expect(localEventSearchPath("live music this weekend")).toBe("/events?when=weekend&category=music");
+    expect(localEventSearchPath("concerts at PIER290 tomorrow")).toBe("/events?when=tomorrow&category=music&q=pier+290");
+    expect(localEventSearchPath("what’s happening today")).toBe("/events?when=today");
+    expect(localEventSearchPath("fish fry this weekend")).toBe("/events?when=weekend&q=fish+fry");
+    expect(localEventSearchPath("Belfry Music Theatre")).toBe("/events?q=Belfry%20Music%20Theatre");
+    expect(findDestinations("default","lost dog")[0]?.key).toBe("board");
+    expect(findDestinations("default","live music this weekend")[0]?.to).toBe("/events?when=weekend&category=music");
   });
   it("encodes search text as a single query parameter", () => {
     expect(localSearchPath("/directory", "A & B?")).toBe("/directory?q=A%20%26%20B%3F");
