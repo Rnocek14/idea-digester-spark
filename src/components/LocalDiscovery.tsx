@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Search, X } from "lucide-react";
 import { Link } from "@/lib/router-compat";
 import { useCityConfig } from "@/hooks/useCityConfig";
@@ -7,6 +7,7 @@ import { useDiscoveryEvents } from "@/hooks/useDiscoveryEvents";
 import { findDestinations, localSearchPath, matchesLocalQuery, townDateLabel } from "@/lib/localDiscovery";
 import { discoveryPath, eventGuide, eventPath } from "@/lib/eventGuide";
 import TownPhoto from "@/components/TownPhoto";
+import { matchesDiscovery,readDiscoveryFilters } from "@/lib/discoveryFilters";
 import { townGreeting, townMastheadPhoto } from "@/lib/townAtmosphere";
 
 type SearchStory = { id: string; title: string; category?: string | null; geo_label?: string | null; event_date?: string | null | undefined };
@@ -15,18 +16,18 @@ export default function LocalDiscovery({ stories = [], now }: { stories?: Search
   const city = useCityConfig();
   const [query, setQuery] = useState("");
   const [ready, setReady] = useState(false);
+  const resultRef = useRef<HTMLDivElement>(null);
   useEffect(() => setReady(true), []);
   const searching = query.trim().length > 0;
   const showListings = query.trim().length >= 2;
   const places = useLocalPlaces(showListings);
   const events = useDiscoveryEvents();
   const results = findDestinations(city.id, query);
-  const matchingStories = searching ? stories.filter(s => s.title && matchesLocalQuery(query, [s.title, s.category, s.geo_label])).slice(0, 6) : [];
+  const matchingStories = searching ? stories.filter(s => !s.event_date && s.title && matchesLocalQuery(query, [s.title, s.category, s.geo_label])).slice(0, 6) : [];
   const matchedPlaces = showListings ? (places.data ?? []).filter(p => matchesLocalQuery(query, [p.name,p.category,p.address,p.description])).slice(0,4) : [];
-  const matchedEvents = showListings ? (events.data ?? []).filter(e => {
-    const g = eventGuide(e);
-    return matchesLocalQuery(query,[g.title,g.venue,g.performer,g.address,e.category,e.geo_label]);
-  }).slice(0,4) : [];
+  const eventFilters = readDiscoveryFilters(new URLSearchParams({q:query}));
+  const allMatchedEvents = showListings ? (events.data ?? []).filter(e => matchesDiscovery(e,eventFilters,events.today)) : [];
+  const matchedEvents = allMatchedEvents.slice(0,4);
   const photo = townMastheadPhoto(city.id);
   const greeting = now ? townGreeting(city.timezone, now) : "Welcome home";
 
@@ -46,19 +47,20 @@ export default function LocalDiscovery({ stories = [], now }: { stories?: Search
             </div>
             {photo && <TownPhoto key={photo.id} photo={photo} masthead />}
           </div>
-          <label className="mt-3 block">
-            <span className="sr-only">Find local information</span>
+          <form className="mt-3 block" role="search" onSubmit={e=>{e.preventDefault(); if(searching){resultRef.current?.focus();resultRef.current?.scrollIntoView({block:"nearest"});}}}>
             <span className="flex min-h-12 items-center gap-3 rounded-lg border border-[#d6d1c5] bg-white px-3 focus-within:border-brief-secondary focus-within:ring-2 focus-within:ring-brief-ring">
               <Search aria-hidden="true" className="h-5 w-5 shrink-0 text-[#627066]" />
               <input type="search" aria-label="Find local information" data-ready={ready} disabled={!ready} value={query} onChange={event => setQuery(event.target.value)} maxLength={100}
-                placeholder="Find something local…"
+                placeholder="Find something local…" aria-controls={searching?"local-search-results":undefined}
                 className="min-h-12 min-w-0 flex-1 bg-transparent text-base text-brief-ink outline-none placeholder:text-[#69736c] [&::-webkit-search-cancel-button]:hidden" />
               {searching && <button type="button" aria-label="Clear local search" onClick={() => setQuery("")}
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-brief-secondary hover:bg-brief-hover"><X className="h-4 w-4" /></button>}
+              {searching && <button type="submit" className="min-h-11 shrink-0 rounded-md bg-brief-accent px-2.5 text-xs font-semibold text-white">Search</button>}
             </span>
-          </label>
+          </form>
           {searching ? (
-            <div className="mt-4 space-y-4" aria-label="Local search results">
+            <div id="local-search-results" ref={resultRef} tabIndex={-1} className="mt-4 space-y-4 outline-none" aria-label="Local search results">
+              <p className="text-sm font-semibold text-brief-ink">Results for “{query.trim()}”</p>
               {results.length > 0 && <div>
                 <h2 className="mb-2 text-xs font-semibold text-[#5c685f]">Local topics</h2>
                 <ul className="divide-y divide-[#e6e2d8]">
@@ -74,9 +76,9 @@ export default function LocalDiscovery({ stories = [], now }: { stories?: Search
                 </ul>
               </div>}
               {matchedEvents.length > 0 && <div>
-                <h2 className="mb-2 text-xs font-semibold text-[#5c685f]">Upcoming events</h2>
+                <h2 className="mb-2 text-xs font-semibold text-[#5c685f]">Upcoming events · {allMatchedEvents.length} listed</h2>
                 <ul className="divide-y divide-[#e6e2d8]">
-                  {matchedEvents.map(event => { const g=eventGuide(event); return <li key={event.id}><Link to={eventPath(event.id)} className="flex min-h-12 items-center justify-between gap-3 py-2 text-sm font-semibold text-brief-ink hover:underline"><span className="min-w-0">{g.title}<span className="block text-xs font-normal text-[#5c685f]">{[g.date,g.venue].filter(Boolean).join(" · ")}</span></span><ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-[#627066]"/></Link></li>; })}
+                  {matchedEvents.map(event => { const g=eventGuide(event); return <li key={event.id}><Link to={eventPath(event.id)} className="flex min-h-12 items-center justify-between gap-3 py-2 text-sm font-semibold text-brief-ink hover:underline"><span className="min-w-0">{g.title}<span className="block text-xs font-normal text-[#5c685f]">{[g.date,g.time||"Time not listed",g.venue].filter(Boolean).join(" · ")}</span></span><ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-[#627066]"/></Link></li>; })}
                 </ul>
               </div>}
               {matchingStories.length > 0 && <div>
@@ -87,10 +89,10 @@ export default function LocalDiscovery({ stories = [], now }: { stories?: Search
               </div>}
               <div className="grid gap-2 sm:grid-cols-2">
                 <Link to={localSearchPath("/directory", query)} className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-[#ded9cb] bg-white p-3 text-sm font-medium hover:bg-[#f4f2e9]"><span className="min-w-0 break-words">Search local businesses for “{query}”</span><ArrowRight className="h-4 w-4 shrink-0" /></Link>
-                <Link to={localSearchPath("/events", query)} className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-[#ded9cb] bg-white p-3 text-sm font-medium hover:bg-[#f4f2e9]"><span className="min-w-0 break-words">Search events for “{query}”</span><ArrowRight className="h-4 w-4 shrink-0" /></Link>
+                <Link to={localSearchPath("/events", query)} className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-[#ded9cb] bg-white p-3 text-sm font-medium hover:bg-[#f4f2e9]"><span className="min-w-0 break-words">{allMatchedEvents.length ? "View all " + allMatchedEvents.length + " matching events" : "Search events for “" + query + "”"}</span><ArrowRight className="h-4 w-4 shrink-0" /></Link>
               </div>
-              {showListings && (places.isFetching || events.isFetching) && <p role="status" className="text-xs text-[#5c685f]">Checking local listings…</p>}
-              {!results.length && !matchingStories.length && !matchedPlaces.length && !matchedEvents.length && !places.isFetching && !events.isFetching && <p role="status" className="text-sm text-[#5c685f]">{places.isError || events.isError ? "Some local listings are temporarily unavailable. Try the directory or calendar." : "No matching local listings in our current index. Try the directory or calendar above."}</p>}
+              {showListings && (places.isPending || events.isPending || places.isFetching || events.isFetching) && <p role="status" className="text-xs text-[#5c685f]">Checking local listings…</p>}
+              {!results.length && !matchingStories.length && !matchedPlaces.length && !matchedEvents.length && !places.isFetching && !events.isFetching && (!showListings || (!places.isPending && !events.isPending)) && <p role="status" className="text-sm text-[#5c685f]">{places.isError || events.isError ? "Some local listings are temporarily unavailable. Try the directory or calendar." : "No matching local listings in our current index. Try the directory or calendar above."}</p>}
             </div>
           ) : null}
         </div>

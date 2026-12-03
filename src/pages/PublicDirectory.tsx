@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Link, useNavigate, useSearchParams } from "@/lib/router-compat";
 import { useCityConfig } from "@/hooks/useCityConfig";
 import { matchesLocalQuery } from "@/lib/localDiscovery";
+import { isDiningPlace } from "@/lib/residentFlow";
 import { Search } from "lucide-react";
 import PageShell from "@/components/PageShell";
 import { PageMeta } from "@/components/PageMeta";
@@ -30,12 +31,12 @@ type BusinessWithSponsor = Business & {
 const PublicDirectory = () => {
   const navigate = useNavigate();
   const city = useCityConfig();
-  const [params] = useSearchParams();
+  const [params,setParams] = useSearchParams();
   const incomingQuery = (params.get("q") || "").slice(0, 100);
   const [query, setQuery] = useState(incomingQuery);
   useEffect(() => { setQuery(incomingQuery); }, [incomingQuery]);
-  useEffect(() => { setActiveCategory("all"); }, [city.id]);
-  const [activeCategory, setActiveCategory] = useState<string>("all");
+  const activeCategory = (params.get("category") || "all").slice(0,60);
+  const setActiveCategory = (category:string) => setParams(prev=>{const next=new URLSearchParams(prev);if(category==="all")next.delete("category");else next.set("category",category);return next;},{replace:true});
 
 
   // Fetch all active businesses
@@ -74,11 +75,12 @@ const PublicDirectory = () => {
   });
 
   // Get unique categories
-  const categories = Array.from(new Set(businesses.map((b) => b.category).filter(Boolean)));
+  const categories = Array.from(new Set(businesses.map((b) => b.category).filter(Boolean))).sort();
+  if(activeCategory==="dining"&&!categories.includes("dining"))categories.unshift("dining");
 
   // Filter businesses
   const filteredBusinesses = businesses.filter(b =>
-    (activeCategory === "all" || b.category === activeCategory) &&
+    (activeCategory === "all" || (activeCategory==="dining"?isDiningPlace(b):b.category === activeCategory)) &&
     matchesLocalQuery(query, [b.name, b.category, b.description, b.address])
   );
 
@@ -102,7 +104,7 @@ const PublicDirectory = () => {
         title={`${city.city_name} Business Directory – Local Shops & Services`}
         description={`Find independent shops, restaurants, and services in and around ${city.city_name}.`}
         path="/directory"
-        noindex={!!incomingQuery}
+        noindex={!!incomingQuery || activeCategory !== "all"}
         keywords={[
           ...LG_CORE_KEYWORDS,
           ...LG_GEO_KEYWORDS,
@@ -128,21 +130,6 @@ const PublicDirectory = () => {
                 Explore shops, restaurants and services in {city.city_name}.
               </p>
             </div>
-            <div className="flex gap-4 text-xs text-slate-500">
-              <div className="flex flex-col items-end">
-                <span className="font-semibold text-slate-900">
-                  {totalBusinesses || 0}
-                </span>
-                <span>business{totalBusinesses === 1 ? '' : 'es'}</span>
-              </div>
-              <div className="h-8 w-px bg-slate-200" />
-              <div className="flex flex-col items-end">
-                <span className="font-semibold text-slate-900">
-                  {sponsorCount || 0}
-                </span>
-                <span>sponsor{sponsorCount === 1 ? '' : 's'}</span>
-              </div>
-            </div>
           </div>
         </header>
 
@@ -164,16 +151,16 @@ const PublicDirectory = () => {
                       : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-500 hover:text-blue-700'
                   }`}
                 >
-                  {cat === 'all' ? 'All businesses' : cat}
+                  {cat === "all" ? "All businesses" : cat === "dining" ? "Food & drink" : cat?.replace(/[_-]/g," ")}
                 </button>
               ))}
             </div>
 
             {/* Count */}
-            <p className="text-[11px] text-slate-500">
+            {!isLoading && !isError && <p className="text-xs text-slate-500">
               Showing {sortedBusinesses.length}{' '}
               {sortedBusinesses.length === 1 ? 'business' : 'businesses'}
-            </p>
+            </p>}
           </div>
         </section>
 

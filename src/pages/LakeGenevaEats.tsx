@@ -1,6 +1,8 @@
 import { discoveryPath,eventGuide,canShowEvent } from "@/lib/eventGuide";
 import { useCityConfig } from "@/hooks/useCityConfig";
 import { discoveryToday } from "@/hooks/useDiscoveryEvents";
+import DiningFinder from "@/components/DiningFinder";
+import { calendarWeekday } from "@/lib/briefEditorial";
 import type {EventRow} from "@/lib/eventUtils";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -138,13 +140,13 @@ const truncate = (text: string, max = 400): string => {
 };
 
 const LakeGenevaEats = () => {
-  const today = new Date();
   const city=useCityConfig();
   const todayStr=discoveryToday(city);
 
   // Fetch scraped restaurant data
   const { data: restaurantsData } = useQuery({
-    queryKey: ["restaurants-scraped"],
+    queryKey: ["restaurants-scraped",city.id],
+    enabled: city.id === "default",
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurants" as any)
@@ -156,7 +158,7 @@ const LakeGenevaEats = () => {
   });
 
   // Fetch eats/dining content
-  const { data: eatsContent, isLoading } = useQuery({
+  const { data: eatsContent, isLoading, isError, refetch } = useQuery({
     queryKey: ["eats-content",city.id,todayStr],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -231,12 +233,12 @@ const LakeGenevaEats = () => {
   const restaurants = [...new Set(allContent.map(c => extractRestaurant(c.title)).filter(Boolean))] as string[];
   
   // Get today's day of week for Fish Fry highlight
-  const isFriday = today.getDay() === 5;
+  const isFriday = calendarWeekday(todayStr) === 5;
 
   return (
     <PageShell>
       <PageMeta
-        title="Lake Geneva Eats — Restaurants, Openings & Dining News"
+        title={city.city_name+" Eats — Restaurants, Openings & Dining News"}
         description="The latest Lake Geneva dining news, new restaurant openings, weekly specials, and where locals are eating this week."
         path="/eats"
         keywords={[
@@ -252,45 +254,22 @@ const LakeGenevaEats = () => {
           "Lake Geneva fish fry",
         ]}
       />
-      {/* Hero Section */}
-      <div className="relative -mx-4 sm:-mx-6 lg:-mx-8 mb-8 overflow-hidden rounded-b-xs bg-gradient-to-br from-amber-900 via-orange-800 to-red-900 px-6 py-12 text-white">
-        <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC4wNSI+PGNpcmNsZSBjeD0iMzAiIGN5PSIzMCIgcj0iMiIvPjwvZz48L2c+PC9zdmc+')] opacity-50"></div>
-        <div className="relative max-w-2xl">
-          <div className="flex items-center gap-2 mb-3">
-            <Utensils className="h-5 w-5 text-amber-300" />
-            <span className="text-sm font-medium text-amber-300 uppercase tracking-wider">Lake Geneva Dining</span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-bold mb-3">Eats & Restaurants</h1>
-          <p className="text-lg text-orange-100 mb-4">
-            The latest dining news, new openings, and local restaurant updates.
-          </p>
-          <div className="flex items-center gap-4 text-sm text-orange-200">
-            <span className="flex items-center gap-1">
-              <Utensils className="h-4 w-4" />
-              {allContent.length} stories
-            </span>
-            <span className="flex items-center gap-1">
-              <MapPin className="h-4 w-4" />
-              {restaurants.length} restaurants
-            </span>
-          </div>
-          <div className="mt-4">
-            <Link
-              to="/best-of/restaurants-lake-geneva"
-              className="inline-flex items-center gap-2 rounded-full bg-white/15 hover:bg-white/25 px-4 py-2 text-sm font-medium text-white transition-colors backdrop-blur-xs"
-            >
-              <Heart className="h-4 w-4 text-rose-300" />
-              See what locals are talking about →
-            </Link>
-          </div>
+      <header className="mb-5 border-b border-[#ded9cb] pb-4">
+        <p className="text-xs font-medium text-brief-accent">{city.city_name} · Around town</p>
+        <h1 className="mt-1 font-display text-3xl font-bold text-brief-ink sm:text-4xl">Food &amp; drink</h1>
+        <p className="mt-2 text-sm leading-relaxed text-slate-600">Find somewhere to eat, local specials and the latest dining news.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {city.id==="default"&&<Link to="/eats/fish-fry" className="flex min-h-11 items-center gap-2 rounded-md bg-brief-selected px-3 text-sm font-semibold text-brief-ink">Friday fish fry <ArrowRight className="h-4 w-4"/></Link>}
+          <Link to="/events?category=dining" className="flex min-h-11 items-center gap-2 rounded-md border border-[#ded9cb] bg-white px-3 text-sm font-semibold text-brief-ink">Dining events <ArrowRight className="h-4 w-4"/></Link>
         </div>
-      </div>
+      </header>
+      <DiningFinder />
 
       <div className="grid gap-8 lg:grid-cols-3">
         {/* Main Content */}
         <div className="lg:col-span-2 space-y-8">
           {/* Friday Fish Fry - Lake Geneva staple! */}
-          <section className={isFriday ? "bg-blue-50 -mx-4 px-4 py-6 rounded-xs border-2 border-blue-200" : ""}>
+          {city.id==="default"&&<section className={isFriday ? "bg-blue-50 -mx-4 px-4 py-6 rounded-xs border-2 border-blue-200" : ""}>
             <div className="flex items-center gap-2 mb-4">
               <span className="text-2xl">🐟</span>
               <h2 className="text-xl font-bold text-slate-900">
@@ -340,11 +319,12 @@ const LakeGenevaEats = () => {
               <Card className="border-dashed border-blue-200 bg-blue-50/50">
                 <CardContent className="py-6 text-center text-slate-600">
                   <p className="font-medium">🐟 Fish Fry is a Lake Geneva tradition!</p>
-                  <p className="text-sm mt-1">Check back for the best local fish fry spots.</p>
+                  <p className="text-sm mt-1">See current event listings and contact restaurants to confirm menus.</p>
+                  {city.id==="default"&&<Link to="/eats/fish-fry" className="inline-flex min-h-11 items-center font-semibold text-brief-accent underline">Open the fish fry guide</Link>}
                 </CardContent>
               </Card>
             )}
-          </section>
+          </section>}
 
           {/* Happy Hour Guide */}
           {happyHourRestaurants.length > 0 && (
@@ -480,12 +460,14 @@ const LakeGenevaEats = () => {
               <div className="space-y-3">
                 {[1, 2, 3].map(i => <Skeleton key={i} className="h-24 w-full" />)}
               </div>
+            ) : isError ? (
+              <p role="status" className="text-sm text-slate-600">Dining updates temporarily unavailable. <button type="button" className="min-h-11 underline" onClick={()=>void refetch()}>Try again</button></p>
             ) : features.length === 0 && newOpenings.length === 0 && deals.length === 0 && reviews.length === 0 ? (
               <Card className="border-dashed">
                 <CardContent className="py-8 text-center text-slate-500">
                   <Utensils className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                  <p>No dining content yet</p>
-                  <p className="text-sm mt-1">Run the dining sync or add sources with category "dining"</p>
+                  <p>No new dining updates to share right now.</p>
+                  <p className="text-sm mt-1">Know a new local favorite? <Link to="/submit?kind=tip&topic=business" className="font-semibold text-brief-accent underline">Tell us about it.</Link></p>
                 </CardContent>
               </Card>
             ) : (
@@ -573,49 +555,7 @@ const LakeGenevaEats = () => {
             </CardContent>
           </Card>
 
-          {/* Content Stats */}
-          <Card>
-            <CardContent className="pt-6">
-              <h3 className="font-semibold text-slate-900 mb-4 flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-orange-600" />
-                Content Stats
-              </h3>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-slate-600">🐟 Fish Fry</span>
-                  <span className="font-medium">{fishFry.length}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">🆕 New Openings</span>
-                  <span className="font-medium">{newOpenings.length}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">📍 Closings</span>
-                  <span className="font-medium">{closings.length}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">💰 Deals</span>
-                  <span className="font-medium">{deals.length}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">⭐ Reviews</span>
-                  <span className="font-medium">{reviews.length}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">🎉 Events</span>
-                  <span className="font-medium">{diningEvents.length}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">🍽️ Features</span>
-                  <span className="font-medium">{features.length}</span>
-                </div>
-                <div className="flex justify-between border-t pt-2 mt-2">
-                  <span className="text-slate-600">Total</span>
-                  <span className="font-semibold">{allContent.length}</span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          <Link to="/submit?kind=tip&topic=business" className="block rounded-lg border border-[#ded9cb] bg-[#fffdf8] p-4 text-sm font-semibold text-brief-accent hover:underline">Share a restaurant update or special →</Link>
         </aside>
       </div>
     </PageShell>

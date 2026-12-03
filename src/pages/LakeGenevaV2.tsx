@@ -18,7 +18,7 @@ import PageShell from "@/components/PageShell";
 import { StoryCard } from "@/components/StoryCard";
 import WeatherWidget from "@/components/WeatherWidget";
 import LiveIncidentsSidebar, { useIncidentStatus } from "@/components/LiveIncidentsSidebar";
-import HappeningTodayWidget from "@/components/HappeningTodayWidget";
+import ResidentAgenda from "@/components/ResidentAgenda";
 import EditorialLaterRail from "@/components/EditorialLaterRail";
 import RightRailTemporal from "@/components/RightRailTemporal";
 import GinaNeighborCard from "@/components/GinaNeighborCard";
@@ -239,7 +239,7 @@ const LakeGenevaV2 = () => {
     const params = new URLSearchParams(searchParams);
     params.set("section", next);
     if (next === "latest") params.delete("category");
-    setSearchParams(params, { replace: true });
+    if (next !== section) setSearchParams(params);
     if (next === "latest") setViewMode("all");
     document.getElementById("town-sections")?.scrollIntoView({ block: "start", behavior: "instant" });
   };
@@ -503,8 +503,8 @@ const LakeGenevaV2 = () => {
                 </div>
                 
                 {/* Live Incidents */}
+                <ResidentAgenda mode="today" />
                 <LiveIncidentsSidebar />
-                <HappeningTodayWidget />
 
                 {cityId === "default" && <GinaNeighborCard />}
 
@@ -583,52 +583,7 @@ const LakeGenevaV2 = () => {
               <TodaysBriefBlock stories={stories.slice(0, 12)} storiesLoading={storiesLoading} storiesFailed={!!storiesError} />
             )}
 
-            {viewMode === "all" && <>
-              <TownDiscoveries onExplore={() => selectSection("explore")} />
-              <CommunityDeskBlock compact />
-            </>}
-
-            {/* AT-A-GLANCE: Quick-scan bullet list (V1 feature) */}
-            {!storiesLoading && stories.length > 0 && (() => {
-              // Prefer news/civic/community/schools/events/weather over routine bar specials
-              const sorted = [...stories].sort((a, b) => {
-                const aLow = LOW_PRIORITY_LEAD_CATEGORIES.has((a.category || '').toLowerCase()) ? 1 : 0;
-                const bLow = LOW_PRIORITY_LEAD_CATEGORIES.has((b.category || '').toLowerCase()) ? 1 : 0;
-                return aLow - bLow;
-              });
-              // Dedupe against the brief bullets and the lead pyramid rendered just
-              // below — on a small news day the same 3 stories otherwise appear here,
-              // in the brief, AND as the hero, which reads as less news, not more.
-              const shownElsewhere = new Set([
-                ...briefMentionedIds,
-                ...pyramidStories.slice(0, 3).map((s: Story) => s.id),
-              ]);
-              const deduped = sorted.filter((s) => !shownElsewhere.has(s.id));
-              const newsFirst = deduped.length >= 3 ? deduped : sorted;
-              return (
-              <div className="mb-6 p-4 bg-slate-50 border border-slate-200 rounded-xs">
-                <p className="text-[10px] font-mono uppercase tracking-wider text-slate-500 mb-3">
-                  AT A GLANCE
-                </p>
-                <ul className="space-y-2">
-                  {newsFirst.slice(0, 5).map((story: Story) => (
-                    <li key={story.id} className="flex items-start gap-2">
-                      <span className="text-slate-500 mt-0.5">•</span>
-                      <button
-                        onClick={() => scrollToStory(story.id)}
-                        className="text-left text-sm text-slate-800 hover:text-blue-700 line-clamp-1 flex-1"
-                      >
-                        {story.title}
-                      </button>
-                      <span className="text-[10px] text-slate-500 whitespace-nowrap">
-                        {getRelativeTime(story.created_at)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              );
-            })()}
+            {viewMode === "all" && <ResidentAgenda />}
 
             {/* Mobile-only: full-screen swipeable story reel */}
             {isMobile && stories.length > 2 && (
@@ -648,7 +603,8 @@ const LakeGenevaV2 = () => {
               </Link>
             )}
 
-            {/* VIEW MODE TOGGLE - sticky (V1 feature) */}
+            <h2 data-resident-news className="mb-1 font-display text-2xl font-bold text-brief-ink">Local news</h2>
+            {/* News browsing controls */}
 
             <div className="bg-brief-paper py-3 border-b border-[#ded9cb] mb-6">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -699,7 +655,7 @@ const LakeGenevaV2 = () => {
                   <div className="relative">
                     <button
                       onClick={() => setMobileViewDropdownOpen(!mobileViewDropdownOpen)}
-                      className="flex items-center gap-2 bg-slate-100 rounded-xs px-3 py-2 text-xs font-mono uppercase tracking-wider text-slate-700"
+                      className="flex min-h-11 items-center gap-2 rounded-md border border-[#ded9cb] bg-white px-3 py-2 text-sm font-medium text-brief-ink"
                     >
                       {viewMode === 'all' ? 'All Stories' : viewMode === 'topic' ? 'By Topic' : 'Most Recent'}
                       {newUpdatesCount > 0 && viewMode !== 'recent' && (
@@ -719,7 +675,7 @@ const LakeGenevaV2 = () => {
                               if (mode === 'recent') setNewUpdatesCount(0);
                               setMobileViewDropdownOpen(false);
                             }}
-                            className={`block w-full text-left px-4 py-2 text-xs font-mono uppercase tracking-wider ${
+                            className={`block min-h-11 w-full text-left px-4 py-2 text-sm ${
                               viewMode === mode ? 'bg-slate-100 text-slate-900' : 'text-slate-600 hover:bg-slate-50'
                             }`}
                           >
@@ -843,6 +799,11 @@ const LakeGenevaV2 = () => {
               <div className="border-t border-border mb-6" />
             )}
 
+
+            {viewMode === "all" && <>
+              <CommunityDeskBlock compact />
+              <TownDiscoveries onExplore={() => selectSection("explore")} />
+            </>}
 
             {/* Sponsor Section */}
             {cityId === 'default' && sponsor && viewMode === 'all' && (
@@ -1173,13 +1134,13 @@ const LakeGenevaV2 = () => {
                   <h2 className="font-display text-2xl font-bold text-brief-ink">Later</h2>
                   <p className="mt-1 text-sm text-[#59655b]">Make a plan</p>
                 </div>
-                <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
+                <RightRailTemporal />
+                <div aria-label="Planning shortcuts" className="grid grid-cols-2 gap-2 xl:grid-cols-1">
                   <Link to="/events?when=weekend" className="flex min-h-11 items-center rounded-lg border border-[#ded9cb] bg-[#fffdf8] px-3 text-sm font-semibold text-[#765b48] hover:bg-[#f3efe5]">This weekend →</Link>
                   <Link to="/events?category=music" className="flex min-h-11 items-center rounded-lg border border-[#ded9cb] bg-[#fffdf8] px-3 text-sm font-semibold text-[#765b48] hover:bg-[#f3efe5]">Live music →</Link>
                   {cityId === "default" && <Link to="/eats/fish-fry" className="flex min-h-11 items-center rounded-lg border border-[#ded9cb] bg-[#fffdf8] px-3 text-sm font-semibold text-[#765b48] hover:bg-[#f3efe5]">Friday fish fry →</Link>}
                   <Link to="/saved" className="flex min-h-11 items-center rounded-lg border border-[#ded9cb] bg-[#fffdf8] px-3 text-sm font-semibold text-[#765b48] hover:bg-[#f3efe5]">My plans →</Link>
                 </div>
-                <RightRailTemporal />
                 <EditorialLaterRail />
                 <Link to="/submit?kind=event" className="inline-flex min-h-11 items-center text-sm font-semibold text-brief-accent hover:underline">Have an event to share? →</Link>
               </div>
