@@ -61,6 +61,26 @@ const postcards: readonly TownPhoto[] = [
   },
 ];
 
+const yerkesRecent: TownPhoto = {
+  id: "yerkes-2023",
+  src: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Yerkes_Observatory%2C_Williams_Bay%2C_WI.jpg/500px-Yerkes_Observatory%2C_Williams_Bay%2C_WI.jpg",
+  alt: "Yerkes Observatory exterior in Williams Bay, Wisconsin",
+  caption: "Yerkes Observatory · September 22, 2023",
+  credit: "Wickanninish",
+  source: "https://commons.wikimedia.org/wiki/File:Yerkes_Observatory,_Williams_Bay,_WI.jpg",
+  license: "CC BY-SA 4.0",
+  licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+  width: 500, height: 667,
+  path: "/guides/yerkes-observatory",
+  linkLabel: "Explore Yerkes Observatory",
+};
+export function townThenNow(cityId:string) {
+  const historical=postcards.find(p=>p.id==="yerkes-1900");
+  return cityId==="default"&&historical?{historical,recent:yerkesRecent}:undefined;
+}
+export function townPhotoOfDay(cityId:string,date:string) {
+  return cityId==="default"?dailyPick([riviera,...postcards,yerkesRecent],date):undefined;
+}
 export function townMastheadPhoto(cityId: string): TownPhoto | undefined {
   return cityId === "default" ? riviera : undefined;
 }
