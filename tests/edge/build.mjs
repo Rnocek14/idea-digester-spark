@@ -41,6 +41,7 @@ const TARGETS = [
   "brief-subscribe",
   "daily-restaurant-scrape",
   "scrape-restaurant-diy",
+  "restaurant-source-probe",
 ];
 
 const stub = (name) => resolve(here, "stubs", name);

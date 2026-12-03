@@ -1,5 +1,5 @@
 import { requireAdmin } from "../_shared/auth.ts";
-import { dueRestaurantSources, restaurantFailureCode, restaurantRunTotals, restaurantBatchSize, hasRestaurantEvidence, RESTAURANT_TYPES, type RestaurantSource } from "../_shared/restaurantSourceRecovery.ts";
+import { isHumanReviewedDeal, dueRestaurantSources, restaurantFailureCode, restaurantRunTotals, restaurantBatchSize, hasRestaurantEvidence, RESTAURANT_TYPES, type RestaurantSource } from "../_shared/restaurantSourceRecovery.ts";
 import { aiFetch } from "../_shared/ai.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { DOMParser } from "https://deno.land/x/deno_dom@v0.1.38/deno-dom-wasm.ts";
@@ -1023,7 +1023,7 @@ Deno.serve(async (req) => {
             if(confidenceScore<0.6){badEvidenceCount++;continue;}
             const verificationMethod=validatedEvidenceUrl.toLowerCase().endsWith(".pdf")?"pdf":"scraped_text";
             const existingStatus=verifiedMap.get(dealHash);
-            const isHumanVerified=existingStatus==="verified"||existingStatus==="community_verified";
+            const isHumanVerified=isHumanReviewedDeal(existingStatus);
             // Never overwrite the content or freshness of a human-reviewed deal
             // with model-generated data. Reviewers own those updates.
             if(isHumanVerified)continue;

@@ -62,3 +62,6 @@ export function hasRestaurantEvidence(snippet:string|undefined,content:string|un
  const phrase=norm(snippet||"");
  return phrase.length>=16&&norm(content||"").includes(phrase);
 }
+
+export const HUMAN_REVIEWED_DEAL_STATUSES=["verified","community_verified","manual_verified"] as const;
+export function isHumanReviewedDeal(status:unknown){return HUMAN_REVIEWED_DEAL_STATUSES.some(s=>s===status)}

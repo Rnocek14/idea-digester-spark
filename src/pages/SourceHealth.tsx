@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CheckCircle, AlertCircle, XCircle, Clock, Radio, FileText, Zap, TrendingUp, TrendingDown, Activity } from "lucide-react";
 import { formatDistanceToNow, subDays, format } from "date-fns";
 import { sourceFreshness } from "@/lib/sourceFreshness";
+import RestaurantSourceRecovery from "@/components/RestaurantSourceRecovery";
 
 interface SourceStats {
   id: string;
@@ -167,6 +168,7 @@ const SourceHealth = () => {
       </div>
 
       <Card><CardHeader><CardTitle className="text-base">Coverage by category · active sources</CardTitle></CardHeader><CardContent className="space-y-2">{categories.length?categories.map(c=><div key={c.category} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 text-sm"><span className="font-medium capitalize">{c.category}</span><span>{c.healthy}/{c.total} fresh · {c.never} never recorded a success</span></div>):<p className="text-sm text-muted-foreground">No active sources configured.</p>}</CardContent></Card>
+      <RestaurantSourceRecovery />
       <Tabs defaultValue="all">
         <TabsList>
           <TabsTrigger value="all">All ({sources.length})</TabsTrigger>
