@@ -1,4 +1,5 @@
 import type { Json } from "@/integrations/supabase/types";
+import { canonicalVenue } from "./eventDedupe";
 
 export type EventRow = {
   id: string;
@@ -30,45 +31,29 @@ export const getMetaField = (
   return undefined;
 };
 
-export const extractVenue = (event: Pick<EventRow, "title" | "metadata">): string => {
-  const metaVenue = getMetaField(event.metadata, "venue");
-  if (metaVenue) return metaVenue;
-  const metaLocation = getMetaField(event.metadata, "location");
-  if (metaLocation) return metaLocation;
-
-  const title = event.title || "";
-  const atMatch = title.match(/\s(?:at|@)\s+(.+?)(?:\s*[-–—]|$)/i);
-  if (atMatch) return atMatch[1]!.trim();
-  const colonMatch = title.match(/^([^:–—]+?)(?::|–|—)\s/);
-  if (colonMatch && colonMatch[1]!.length < 40) return colonMatch[1]!.trim();
-  return "";
+export const extractVenue = (event: Pick<EventRow,"title"|"metadata"> & Partial<EventRow>): string => {
+ const explicit=getMetaField(event.metadata,"venue")||getMetaField(event.metadata,"location");
+ if(explicit?.trim())return explicit.trim();
+ const match=event.title.match(/\s(?:at|@)\s+(.+?)(?:\s+[-–—]\s+|$)/i);
+ if(match?.[1]?.trim())return match[1].trim();
+ if(event.id&&event.event_date!==undefined&&canonicalVenue({...event,id:event.id,event_date:event.event_date})==="pier290")return "PIER 290";
+ return "";
 };
+export const getShortTitle=(event:Pick<EventRow,"title">):string=>event.title.trim();
 
-export const getShortTitle = (event: Pick<EventRow, "title">): string => {
-  let title = event.title || "";
-  title = title.replace(/\s+(?:at|@)\s+.+$/i, "");
-  title = title.replace(/^[^:–—]+?(?::|–|—)\s+/, "");
-  if (title.length > 80) title = title.substring(0, 77) + "...";
-  return title;
-};
-
-export const formatEventTime = (timeStr: string | null | undefined): string => {
-  if (!timeStr) return "";
-  if (timeStr.includes("AM") || timeStr.includes("PM")) return timeStr;
-  const match = timeStr.match(/(\d{1,2}):?(\d{2})?\s*(am|pm)?/i);
-  if (!match) return "";
-  let hours = parseInt(match[1]!, 10);
-  const minutes = match[2] || "00";
-  let period = match[3]?.toUpperCase();
-  if (!period) period = hours >= 12 ? "PM" : "AM";
-  if (hours > 12) {
-    hours -= 12;
-    period = "PM";
-  } else if (hours === 0) {
-    hours = 12;
-    period = "AM";
-  }
-  return `${hours}:${minutes} ${period}`;
+export function knownEventStart(value:string|null|undefined):string|null{
+ if(!value)return null;
+ const m=value.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?$/i);
+ if(!m)return null;
+ let h=Number(m[1]);const min=Number(m[2]),period=m[4]?.toLowerCase();
+ if(min>59||h>23||Number(m[3]||0)>59||(period&&(h<1||h>12)))return null;
+ if(period)h=h%12+(period==="pm"?12:0);
+ else if(m[1]!.length===1)return null; // ambiguous scraped hour; no guessed AM/PM
+ return String(h).padStart(2,"0")+":"+String(min).padStart(2,"0");
+}
+export const formatEventTime=(value:string|null|undefined):string=>{
+ const start=knownEventStart(value);if(!start)return "";
+ const h=Number(start.slice(0,2));return (h%12||12)+":"+start.slice(3)+" "+(h>=12?"PM":"AM");
 };
 
 export const categoryEmoji = (category: string | null): string => {
@@ -119,73 +104,38 @@ export const formatFullDate = (dateStr: string): string => {
   });
 };
 
-/** Parse an event_time string into a 24h "HH:MM" pair (default 19:00 if unknown). */
-const parseTo24h = (timeStr: string | null | undefined): { hh: string; mm: string } => {
-  if (!timeStr) return { hh: "19", mm: "00" };
-  const match = timeStr.match(/(\d{1,2}):?(\d{2})?\s*(am|pm)?/i);
-  if (!match) return { hh: "19", mm: "00" };
-  let hours = parseInt(match[1]!, 10);
-  const minutes = match[2] || "00";
-  const period = match[3]?.toLowerCase();
-  if (period === "pm" && hours < 12) hours += 12;
-  if (period === "am" && hours === 12) hours = 0;
-  if (!period && hours < 8) hours += 12; // assume PM for ambiguous "7:00"
-  return { hh: String(hours).padStart(2, "0"), mm: minutes };
+function icsText(value:string):string{
+ return value.replace(/\\/g,"\\\\").replace(/\r?\n/g,"\\n").replace(/\r/g,"").replace(/;/g,"\\;").replace(/,/g,"\\,");
+}
+export function validEventDate(value:string|null|undefined):value is string{
+ if(!value||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+ const d=new Date(value+"T00:00:00Z");
+ return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value;
+}
+export function validTimezone(value:string|undefined|null):string|null{
+ if(!value||!/^[A-Za-z0-9_+\-/]{1,80}$/.test(value))return null;
+ try{new Intl.DateTimeFormat("en-US",{timeZone:value});return value;}catch{return null;}
+}
+/** Preserve a known start; never invent a duration or start time. */
+export const buildIcs=(event:EventRow,timezone?:string,publicUrl?:string):string=>{
+ if(!validEventDate(event.event_date))return "";
+ const day=event.event_date.replace(/-/g,""),start=knownEventStart(event.event_time),zone=validTimezone(timezone);
+ const timed=!!start&&!!zone;
+ const stamp=new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d{3}/,"");
+ const venue=extractVenue(event);
+ const desc=timed?"Listed start. End time not supplied; confirm with organizer.":"Date reminder only. Confirm the start time and timezone with the organizer.";
+ const url=publicUrl&&/^https:\/\/[^\/\s]+\/events\/[A-Za-z0-9%_-]+$/.test(publicUrl)?publicUrl:"";
+ return ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Brief Network//Events//EN","CALSCALE:GREGORIAN","BEGIN:VEVENT",
+  "UID:"+icsText(event.id)+"@brief-network","DTSTAMP:"+stamp,
+  timed?"DTSTART;TZID="+zone+":"+day+"T"+start!.replace(":","")+"00":"DTSTART;VALUE=DATE:"+day,
+  "SUMMARY:"+icsText(event.title),venue?"LOCATION:"+icsText(venue):"","DESCRIPTION:"+icsText(desc),url?"URL:"+url:"","END:VEVENT","END:VCALENDAR"
+ ].filter(Boolean).join("\r\n")+"\r\n";
 };
-
-/** Build a downloadable .ics file for a single event. */
-export const buildIcs = (event: EventRow): string => {
-  if (!event.event_date) return "";
-  const [y, m, d] = event.event_date.split("-");
-  const start = parseTo24h(event.event_time);
-  // Default 2-hour duration
-  const endHour = (parseInt(start.hh, 10) + 2) % 24;
-  const end = { hh: String(endHour).padStart(2, "0"), mm: start.mm };
-  const dtStart = `${y}${m}${d}T${start.hh}${start.mm}00`;
-  const dtEnd = `${y}${m}${d}T${end.hh}${end.mm}00`;
-  const venue = extractVenue(event);
-  const desc = (event.summary || event.content_website || "")
-    .replace(/[\r\n]+/g, " ")
-    .substring(0, 500);
-  const url = event.original_url || "";
-  const uid = `${event.id}@lakegenevabrief`;
-  const stamp = new Date()
-    .toISOString()
-    .replace(/[-:]/g, "")
-    .replace(/\.\d{3}/, "");
-  return [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Lake Geneva Brief//Events//EN",
-    "CALSCALE:GREGORIAN",
-    "BEGIN:VEVENT",
-    `UID:${uid}`,
-    `DTSTAMP:${stamp}`,
-    `DTSTART;TZID=America/Chicago:${dtStart}`,
-    `DTEND;TZID=America/Chicago:${dtEnd}`,
-    `SUMMARY:${event.title.replace(/,/g, "\\,")}`,
-    venue ? `LOCATION:${venue.replace(/,/g, "\\,")}` : "",
-    desc ? `DESCRIPTION:${desc.replace(/,/g, "\\,")}` : "",
-    url ? `URL:${url}` : "",
-    "END:VEVENT",
-    "END:VCALENDAR",
-  ]
-    .filter(Boolean)
-    .join("\r\n");
-};
-
-export const downloadIcs = (event: EventRow) => {
-  const ics = buildIcs(event);
-  if (!ics) return;
-  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${event.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase().substring(0, 50)}.ics`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+export const downloadIcs=(event:EventRow,timezone?:string,publicUrl?:string)=>{
+ const ics=buildIcs(event,timezone,publicUrl);if(!ics)return;
+ const blob=new Blob([ics],{type:"text/calendar;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download=event.title.replace(/[^a-z0-9]+/gi,"-").toLowerCase().substring(0,50)+".ics";
+ document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 
 export const EVENT_CATEGORIES = [

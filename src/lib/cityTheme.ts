@@ -16,6 +16,7 @@ export type CityIdentity = {
   site_name: string;
   site_domain: string;
   city_name: string;
+  timezone?: string | undefined;
   theme: CityTheme;
 };
 
@@ -45,6 +46,7 @@ export const DEFAULT_IDENTITY: CityIdentity = {
   site_name: "Lake Geneva Brief",
   site_domain: "lakegenevabrief.com",
   city_name: "Lake Geneva",
+  timezone: "America/Chicago",
   theme: DEFAULT_THEME,
 };
 

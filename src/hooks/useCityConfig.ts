@@ -26,7 +26,7 @@ export function useCityConfig(): CityIdentity {
       // away next time src/integrations/supabase/types.ts is regenerated.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const cfg = (supabase as any).from("city_config");
-      const cols = "id, site_name, site_domain, city_name, theme";
+      const cols = "id, site_name, site_domain, city_name, timezone, theme";
       let row: Partial<CityIdentity> | null = null;
       if (hostname) {
         const { data: byHost } = await cfg.select(cols).eq("hostname", hostname).maybeSingle();
