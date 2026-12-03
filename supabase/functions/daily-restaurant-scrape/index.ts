@@ -1,3 +1,5 @@
+import {requireAdmin} from "../_shared/auth.ts";
+import {successfulRestaurantRun} from "../_shared/restaurantSourceRecovery.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -13,6 +15,8 @@ Deno.serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  const denied=await requireAdmin(req);if(denied)return denied;
+  if(req.method!=="POST")return new Response(JSON.stringify({success:false,error:"POST required"}),{status:405,headers:{...corsHeaders,"Content-Type":"application/json"}});
   const startTime = Date.now();
   const results: {
     scraper: { success: boolean; restaurants_processed: number; error?: string };
@@ -41,8 +45,8 @@ Deno.serve(async (req) => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ 
-          limit: 50, // Process up to 50 restaurants
-          max_pages: 5 // Max pages per restaurant
+          limit: 1, // Bounded work; a separate scheduler cadence handles throughput.
+          max_pages: 4
         }),
       });
 
@@ -53,8 +57,9 @@ Deno.serve(async (req) => {
       } else {
         const scraperData = await scraperResponse.json();
         console.log("Scraper completed:", scraperData);
-        results.scraper.success = true;
-        results.scraper.restaurants_processed = scraperData.processed || 0;
+        results.scraper.success = successfulRestaurantRun(scraperData);
+        results.scraper.restaurants_processed = Number(scraperData.successful)||0;
+        if(!results.scraper.success)results.scraper.error=scraperData.idle?"No source due":"Source refresh incomplete";
       }
     } catch (scraperError) {
       console.error("Scraper error:", scraperError);
@@ -63,6 +68,9 @@ Deno.serve(async (req) => {
 
     // Wait a moment before syncing
     await new Promise(r => setTimeout(r, 2000));
+
+    // No new refresh was completed: never syndicate stale information as a successful cycle.
+    if(!results.scraper.success)return new Response(JSON.stringify({success:false,idle:results.scraper.error==="No source due",results}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
 
     // Step 2: Sync dining content to content queue
     console.log("Step 2: Running sync-dining-content-v2...");
@@ -84,7 +92,7 @@ Deno.serve(async (req) => {
       } else {
         const syncData = await syncResponse.json();
         console.log("Sync completed:", syncData);
-        results.sync.success = true;
+        results.sync.success = syncData.success===true&&(!syncData.errors||syncData.errors.length===0);
         results.sync.synced = syncData.synced || 0;
       }
     } catch (syncError) {
@@ -112,7 +120,7 @@ Deno.serve(async (req) => {
 
     return new Response(
       JSON.stringify({
-        success: results.scraper.success || results.sync.success,
+        success: results.scraper.success && results.sync.success,
         duration_ms: duration,
         results,
       }),
