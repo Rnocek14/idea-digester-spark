@@ -1,0 +1,31 @@
+import {describe,it,expect,vi} from "vitest";
+import {render,screen,fireEvent} from "@testing-library/react";
+import AgencyWebsiteStudio from "./AgencyWebsiteStudio";
+describe("website studio",()=>{
+ it("generates a sandboxed preview only after review and invalidates it on edit",()=>{
+  const onBrief=vi.fn(()=>true);
+  render(<AgencyWebsiteStudio businessName="Fixture home care" onBrief={onBrief}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Open studio"}));
+  const fill=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label,{exact:true}),{target:{value}});
+  fill("Verified service area","Example town");
+  fill("Homepage headline","A better cared-for home.");
+  fill("Factual introduction","Verified local home maintenance services.");
+  fill("Service 1","Maintenance");
+  fireEvent.change(screen.getAllByLabelText("Description",{exact:true})[0]!,{target:{value:"Routine maintenance for local homes."}});
+  fill("Public business email","hello@example.test");
+  const generate=screen.getByRole("button",{name:"Generate private website preview"});
+  expect(generate).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(generate);
+  const frame=screen.getByTitle("Private business website preview");
+  expect(frame).toHaveAttribute("sandbox","");
+  expect(frame.getAttribute("srcdoc")).toContain("A better cared-for home.");
+  fireEvent.click(screen.getByRole("button",{name:"Phone width"}));
+  expect(frame).toHaveStyle({width:"390px"});
+  fireEvent.click(screen.getByRole("button",{name:"Add to project brief"}));
+  expect(onBrief).toHaveBeenCalledWith(expect.stringContaining("Routine maintenance for local homes."));
+  fill("Homepage headline","A revised local headline.");
+  expect(screen.queryByTitle("Private business website preview")).toBeNull();
+  expect(generate).toBeDisabled();
+ });
+});

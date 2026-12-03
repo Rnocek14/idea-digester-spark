@@ -1,3 +1,5 @@
+import {STAGE_LABELS,type Stage} from "@/lib/businessEngagement";
+import BusinessEngagementWorkbench from "@/components/BusinessEngagementWorkbench";
 import {BUSINESS_SERVICES,BUSINESS_SERVICE_LABELS,inquiryService} from "@/lib/businessServiceInterest";
 import {AD_REACH_LABELS,advertisingInterestScope} from "@/lib/advertisingInterest";
 import { useState } from "react";
@@ -87,6 +89,7 @@ const Leads = () => {
     refetchOnWindowFocus: false,
   });
 
+  const projects=useQuery({queryKey:["engagement-overview"],queryFn:async()=>{const r=await supabase.from("business_engagements").select("lead_id,stage,next_action,next_due_date");if(r.error)throw r.error;return r.data||[]},retry:false});
   const createProspect=useMutation({
     mutationFn:async()=>{
       const business=prospect.business.trim(),contact=prospect.contact.trim(),email=prospect.email.trim().toLowerCase();
@@ -257,6 +260,7 @@ const Leads = () => {
         </Card>
       </div>
 
+      <Card className="space-y-3 p-4"><h2 className="font-semibold">Agency projects</h2><p className="text-xs text-muted-foreground">Recorded stages, not collected revenue.</p>{projects.isPending?<p>Loading projects…</p>:projects.isError?<p role="alert">Projects unavailable. <button className="underline" onClick={()=>void projects.refetch()}>Retry</button></p>:<><div className="flex flex-wrap gap-2">{Object.entries(STAGE_LABELS).map(([stage,label])=><span key={stage} className="rounded border px-2 py-1 text-xs">{label}: {projects.data.filter(p=>p.stage===stage).length}</span>)}</div>{projects.data.filter(p=>p.stage!=="delivered"&&p.stage!=="cancelled").sort((a,b)=>(a.next_due_date||"9999").localeCompare(b.next_due_date||"9999")).slice(0,10).map(p=>{const lead=leads.find(l=>l.id===p.lead_id);return <div key={p.lead_id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm"><div><p className="font-medium">{lead?.business_name||"Business project"}</p><p className="text-xs text-muted-foreground">{STAGE_LABELS[p.stage as Stage]} · {p.next_due_date||"No due date"}{p.next_action?" · "+p.next_action:""}</p></div>{lead&&<Button size="sm" variant="outline" onClick={()=>handleLeadClick(lead)}>Open project</Button>}</div>})}</>}</Card>
       {/* Filters */}
       <Card className="p-4">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
@@ -401,7 +405,7 @@ const Leads = () => {
 
       {/* Lead Details Dialog */}
       <Dialog open={!!selectedLead} onOpenChange={() => setSelectedLead(null)}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-h-[85vh] overflow-y-auto max-w-2xl">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold">
               {selectedLead?.business_name}
@@ -440,7 +444,7 @@ const Leads = () => {
                     </label>
                     <p className="mt-1 text-sm text-gray-900">
                       <a
-                        href={selectedLead.website}
+                        href={/^https?:\/\//i.test(selectedLead.website)?selectedLead.website:undefined}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-brand-accent hover:underline"
@@ -502,6 +506,7 @@ const Leads = () => {
                 />
               </div>
 
+              <BusinessEngagementWorkbench key={selectedLead.id} lead={selectedLead}/>
               <div className="flex justify-end gap-2">
                 <Button
                   variant="outline"
