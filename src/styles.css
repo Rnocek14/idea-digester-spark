@@ -73,6 +73,15 @@
   --color-lake-navy: var(--lake-navy);
   --color-lake-sand: var(--lake-sand);
   --color-shore-terracotta: var(--shore-terracotta);
+  --color-brief-ink: var(--brief-ink);
+  --color-brief-accent: var(--brief-accent);
+  --color-brief-secondary: var(--brief-secondary);
+  --color-brief-selected: var(--brief-selected);
+  --color-brief-hover: var(--brief-hover);
+  --color-brief-strong: var(--brief-strong);
+  --color-brief-outline: var(--brief-outline);
+  --color-brief-ring: var(--brief-ring);
+  --color-brief-paper: var(--brief-paper);
 
   --animate-accordion-down: accordion-down 0.2s ease-out;
   --animate-accordion-up: accordion-up 0.2s ease-out;
@@ -297,4 +306,28 @@
     background-repeat: no-repeat;
     background-attachment: local, local, scroll, scroll;
   }
+}
+
+/* Hometown editorial surfaces. Keep the original lake identity local to this edition. */
+:root {
+  --brief-ink: #273e39;
+  --brief-accent: #405c4d;
+  --brief-secondary: #526d60;
+  --brief-selected: #e9eee6;
+  --brief-hover: #edf1eb;
+  --brief-strong: #30493c;
+  --brief-outline: #b5c2b7;
+  --brief-ring: #d7e1d6;
+  --brief-paper: #f7f4ed;
+}
+[data-brief-edition="lake"] {
+  --brief-ink: #24485c;
+  --brief-accent: #315a70;
+  --brief-secondary: #527b90;
+  --brief-selected: #e1ebef;
+  --brief-hover: #eaf0f3;
+  --brief-strong: #23475a;
+  --brief-outline: #adc4cc;
+  --brief-ring: #d4e4ec;
+  --brief-paper: #f8f5ed;
 }

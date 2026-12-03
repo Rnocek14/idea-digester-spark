@@ -133,7 +133,7 @@ export default function TodaysBriefBlock({ stories, storiesLoading = false, stor
       >
         <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3 pb-2 border-b border-[#e3ded2]">
           <h2
-            className="text-xl sm:text-2xl text-[#273e39]"
+            className="text-xl sm:text-2xl text-brief-ink"
             style={{ fontFamily: "'Playfair Display', Georgia, serif", fontWeight: 700 }}
           >
             Today's Brief
@@ -181,7 +181,7 @@ export default function TodaysBriefBlock({ stories, storiesLoading = false, stor
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3 pb-2 border-b border-[#e3ded2]">
         <h2
-          className="text-xl sm:text-2xl text-[#273e39]"
+          className="text-xl sm:text-2xl text-brief-ink"
           style={{ fontFamily: "'Playfair Display', Georgia, serif", fontWeight: 700 }}
         >
           Today's Brief

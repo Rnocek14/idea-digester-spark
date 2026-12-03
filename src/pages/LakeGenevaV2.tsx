@@ -3,6 +3,7 @@ import LocalDiscovery from "@/components/LocalDiscovery";
 import TownDiscoveries from "@/components/TownDiscoveries";
 import TownSectionNav from "@/components/TownSectionNav";
 import { resolveTownSection, type TownSection } from "@/lib/townExperience";
+import { townDateLabel } from "@/lib/localDiscovery";
 import type {EventRow} from "@/lib/eventUtils";
 import { SHORE_PATH_MAP_MILES } from "@/lib/shorePathPlanning";
 import { useState, useEffect, useRef } from "react";
@@ -71,7 +72,7 @@ const LiveColumnHeader = () => {
   }[presentation];
   return (
     <div className="mb-4">
-      <div className="mb-3 border-b-2 border-[#526d60] pb-3"><h2 className="font-display text-2xl font-bold text-[#273e39]">Live</h2><p className="mt-1 text-sm text-[#59655b]">Right now around town</p></div>
+      <div className="mb-3 border-b-2 border-brief-secondary pb-3"><h2 className="font-display text-2xl font-bold text-brief-ink">Live</h2><p className="mt-1 text-sm text-[#59655b]">Right now around town</p></div>
       <div className="mb-2 inline-flex items-center gap-2 rounded-md bg-slate-800 px-3 py-2"><span className={`h-2 w-2 shrink-0 rounded-full ${display.dot}`} /><span className={`text-xs ${display.color}`}>{display.label}</span></div>
       <p className="text-[10px] font-mono text-slate-500 uppercase tracking-wider">
         {dataUpdatedAt && presentation !== "checking" && presentation !== "unavailable"
@@ -220,6 +221,14 @@ const GEO_TIER_LABELS = {
 const LakeGenevaV2 = () => {
   const city = useCityConfig();
   const cityId = city.id;
+  const [townNow, setTownNow] = useState<Date | null>(null);
+  useEffect(() => {
+    const sync = () => setTownNow(new Date());
+    sync();
+    const timer = window.setInterval(sync, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const localDateLabel = townNow ? townDateLabel(city.timezone, townNow) : null;
   const isMobile = useIsMobile();
   
   // View mode state for merged V1 features
@@ -474,7 +483,7 @@ const LakeGenevaV2 = () => {
         }}
       />
       <StickySubscribeBanner />
-      <LocalDiscovery stories={stories} />
+      <LocalDiscovery stories={stories} now={townNow} />
       {/* Three-Column Layout - Full width responsive with generous spacing */}
       <div className="mx-auto w-full max-w-[1500px] px-4 sm:px-6 xl:px-8 pb-6">
         <TownSectionNav active={section} onChange={selectSection} />
@@ -521,13 +530,13 @@ const LakeGenevaV2 = () => {
             {section === "explore" ? (
               <section id="town-explore" aria-label="Explore your hometown" className="scroll-mt-24 min-w-0">
                 <div className="mb-5 border-b-2 border-[#8b7964] pb-3">
-                  <h2 className="font-display text-2xl font-bold text-[#273e39]">Explore your hometown</h2>
+                  <h2 className="font-display text-2xl font-bold text-brief-ink">Explore your hometown</h2>
                   <p className="mt-1 text-sm leading-relaxed text-[#59655b]">Local favorites, stories and everyday discoveries.</p>
                 </div>
-                <div className="mb-5 grid grid-cols-2 gap-2">
-                  {[{label:"Food & drink",path:"/eats"},{label:"Local shops & services",path:"/directory"},{label:"Things to do",path:"/events"},{label:"Local jobs",path:"/jobs"},{label:"Local offers",path:"/deals"},{label:"Our community",path:"/community/local-love"},...(cityId==="default"?[{label:"History & local guides",path:"/guides"},{label:"Life around the lake",path:"/guides/lake-geneva-shore-path"}]:[])].map(item=><Link key={item.path} to={item.path} className="flex min-h-12 items-center rounded-lg border border-[#ded9cb] bg-[#fffdf8] px-3 py-2 text-sm font-semibold text-[#405c4d] hover:bg-[#e9eee6]">{item.label}</Link>)}
-                </div>
                 <TownDiscoveries full />
+                <div aria-label="Browse local categories" className="mb-5 grid grid-cols-2 gap-2">
+                  {[{label:"Food & drink",path:"/eats"},{label:"Local shops & services",path:"/directory"},{label:"Things to do",path:"/events"},{label:"Local jobs",path:"/jobs"},{label:"Local offers",path:"/deals"},{label:"Our community",path:"/community/local-love"},...(cityId==="default"?[{label:"History & local guides",path:"/guides"},{label:"Life around the lake",path:"/guides/lake-geneva-shore-path"}]:[])].map(item=><Link key={item.path} to={item.path} className="flex min-h-12 items-center rounded-lg border border-[#ded9cb] bg-[#fffdf8] px-3 py-2 text-sm font-semibold text-brief-accent hover:bg-brief-selected">{item.label}</Link>)}
+                </div>
                 <div id="community" className="scroll-mt-24">
                   <BusinessStoryBlock />
                   <CommunityDeskBlock />
@@ -538,13 +547,13 @@ const LakeGenevaV2 = () => {
             ) : (
           <section aria-label="Latest — around town" className="min-w-0 w-full">
             {/* LATEST Header - L-L-L mnemonic consistency */}
-            <div id="latest" className="scroll-mt-24 pb-3 border-b-2 border-[#526d60] mb-4">
+            <div id="latest" className="scroll-mt-24 pb-3 border-b-2 border-brief-secondary mb-4">
               <div className="flex items-baseline justify-between">
-                <h2 className="font-display text-2xl font-bold text-[#273e39]">Latest</h2>
+                <h2 className="font-display text-2xl font-bold text-brief-ink">Latest</h2>
                 <span className="text-xs text-[#59655b]">Around town</span>
               </div>
-              <p className="text-[10px] font-mono text-slate-500 mt-1">
-                What locals should know · {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()}
+              <p className="text-xs text-slate-600 mt-1">
+                What locals should know{localDateLabel && <> · <span data-latest-date>{localDateLabel}</span></>}
               </p>
               {stories.length > 0 && (() => {
                 const newest = stories.reduce((acc: number, s: any) => {
@@ -575,8 +584,8 @@ const LakeGenevaV2 = () => {
             )}
 
             {viewMode === "all" && <>
-              <CommunityDeskBlock compact />
               <TownDiscoveries onExplore={() => selectSection("explore")} />
+              <CommunityDeskBlock compact />
             </>}
 
             {/* AT-A-GLANCE: Quick-scan bullet list (V1 feature) */}
@@ -641,7 +650,7 @@ const LakeGenevaV2 = () => {
 
             {/* VIEW MODE TOGGLE - sticky (V1 feature) */}
 
-            <div className="bg-[#f7f4ed] py-3 border-b border-[#ded9cb] mb-6">
+            <div className="bg-brief-paper py-3 border-b border-[#ded9cb] mb-6">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 {/* Desktop: Toggle Pills */}
                 {!isMobile ? (
@@ -1161,7 +1170,7 @@ const LakeGenevaV2 = () => {
             <div className="xl:sticky xl:top-[90px]">
               <div className="space-y-4 xl:max-h-[calc(100vh-100px)] xl:overflow-y-auto xl:pl-4">
                 <div className="mb-4 border-b-2 border-[#ad865c] pb-3">
-                  <h2 className="font-display text-2xl font-bold text-[#273e39]">Later</h2>
+                  <h2 className="font-display text-2xl font-bold text-brief-ink">Later</h2>
                   <p className="mt-1 text-sm text-[#59655b]">Make a plan</p>
                 </div>
                 <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
@@ -1172,7 +1181,7 @@ const LakeGenevaV2 = () => {
                 </div>
                 <RightRailTemporal />
                 <EditorialLaterRail />
-                <Link to="/submit?kind=event" className="inline-flex min-h-11 items-center text-sm font-semibold text-[#405c4d] hover:underline">Have an event to share? →</Link>
+                <Link to="/submit?kind=event" className="inline-flex min-h-11 items-center text-sm font-semibold text-brief-accent hover:underline">Have an event to share? →</Link>
               </div>
             </div>
           </aside>
@@ -1180,7 +1189,7 @@ const LakeGenevaV2 = () => {
 
         <section id="subscribe" className="mx-auto mt-8 max-w-xl scroll-mt-24 rounded-xl border border-[#ded9cb] bg-[#fffdf8] px-5 py-7 text-center sm:px-8">
           <p className="text-xs font-semibold text-[#9b5948]">A little note from home</p>
-          <h2 className="mt-1 font-display text-2xl font-bold text-[#273e39]">Get the Brief in your inbox</h2>
+          <h2 className="mt-1 font-display text-2xl font-bold text-brief-ink">Get the Brief in your inbox</h2>
           <p className="mt-2 mb-5 text-sm leading-relaxed text-[#59655b]">Local stories and weekend plans, delivered free to your inbox.</p>
           <BriefSubscribeForm placement="v2-footer" />
         </section>

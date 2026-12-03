@@ -352,6 +352,14 @@ async function main() {
           await discover.getByRole('heading',{name:/^(Good (morning|afternoon|evening)|Welcome home), Lake Geneva\.$/}).waitFor()
           await discover.getByText('The Riviera · April 2025',{exact:true}).waitFor()
           await discover.getByRole('link',{name:'CC BY-SA 4.0',exact:true}).waitFor()
+          await page.locator('[data-lake-signature] .lake-line').waitFor({state:'visible'})
+          await page.locator('[data-latest-date]').waitFor()
+          const townDate = await discover.locator('[data-town-date]').textContent()
+          const latestDate = await page.locator('[data-latest-date]').textContent()
+          if(townDate !== latestDate)throw Error('Welcome and Latest disagree about the town date')
+          const fold = await page.evaluate(()=>({top:document.querySelector('#latest').getBoundingClientRect().top, height:window.innerHeight, color:getComputedStyle(document.querySelector('#discover-title')).color}))
+          if(fold.top > fold.height*0.72)throw Error('Latest is too far down the first phone screen: '+JSON.stringify(fold))
+          if(fold.color !== 'rgb(36, 72, 92)')throw Error('Lake Geneva masthead is not using lake navy: '+fold.color)
           const townNav=page.getByRole('navigation',{name:'Browse town sections'})
           await page.locator('#town-sections[data-ready="true"]').waitFor()
           stage='live panel'
@@ -368,6 +376,8 @@ async function main() {
           await explore.waitFor({state:'visible'})
           await explore.getByRole('heading',{name:'The community notebook',exact:true}).waitFor()
           await explore.getByRole('region',{name:'Daily local discoveries'}).waitFor()
+          const discoveryOrder=await explore.evaluate(el=>el.querySelector('[aria-label="Daily local discoveries"]').getBoundingClientRect().top < el.querySelector('[aria-label="Browse local categories"]').getBoundingClientRect().top)
+          if(!discoveryOrder)throw Error('Categories appear before discoveries')
           const layout=await page.evaluate('('+AUDIT_FN+')()')
           if(layout.pageScrollsSideways||layout.offenders.length)throw Error('Explore overflows on phone')
           stage='latest panel'

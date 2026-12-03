@@ -22,12 +22,12 @@ const PageShell: React.FC<PageShellProps> = ({
   React.useEffect(()=>{if(city.id==="default")captureCampaign()},[city.id,location.pathname,location.search]);
 
   return (
-    <div className="min-h-screen bg-[#f7f4ed] text-slate-900">
+    <div data-brief-edition={city.id === "default" ? "lake" : "town"} className="min-h-screen bg-brief-paper text-slate-900">
       <PublicHeader signupHref={signupHref} />
 
       {/* Main content */}
       <main className={fullWidth 
-        ? "pb-10 pt-6" 
+        ? "pb-10 pt-4 sm:pt-5" 
         : "mx-auto max-w-6xl px-4 pb-10 pt-6 sm:px-6 lg:px-8"
       }>
         {children}

@@ -58,8 +58,8 @@ export function LakeLine() {
           left: 0;
           right: 0;
           /* Sit just below the header so the soft glow can hang underneath */
-          top: 100%;
-          height: 20px;
+          top: calc(100% - 2px);
+          height: 12px;
           overflow: hidden;
           pointer-events: none;
         }
@@ -76,7 +76,7 @@ export function LakeLine() {
           position: absolute;
           inset: 0;
           background: linear-gradient(to bottom,
-            rgba(110,165,210,0.32) 0%,
+            rgba(110,165,210,0.23) 0%,
             rgba(120,170,210,0.22) 25%,
             rgba(130,175,210,0.12) 55%,
             rgba(140,180,215,0.04) 85%,
@@ -133,11 +133,11 @@ export function LakeLine() {
         <div className="lake-wave-track" />
         <div className="lake-glow" />
       </div>
-      <div className="lake-boat-layer" aria-hidden="true">
+      <div className="lake-boat-layer">
         {currentIcon.href ? (
           <Link
             to={currentIcon.href}
-            className="lake-boat"
+            className="lake-boat hidden md:block"
             aria-label={currentIcon.label}
             title={currentIcon.tooltip}
           />
@@ -149,6 +149,7 @@ export function LakeLine() {
             title={currentIcon.tooltip}
           />
         )}
+        {currentIcon.href && <div className="lake-boat md:hidden" aria-hidden="true" />}
       </div>
     </>
   );
