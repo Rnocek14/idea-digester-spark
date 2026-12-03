@@ -36,7 +36,7 @@ export default function CommunityDeskBlock({ compact = false }: { compact?: bool
           .in("status",["approved","published"]).order("created_at",{ascending:false}).order("id").limit(50),
         supabase.from("community_posts")
           .select("id, slug, title, excerpt, category, community_authors!author_id(display_name)")
-          .eq("city_id",cityId).eq("status","published").neq("category","throwback")
+          .eq("city_id",cityId).eq("status","published").neq("category","throwback").not("slug","like","notice-%")
           .order("published_at",{ascending:false}).order("id").limit(30),
       ]);
       if(loves.error || voices.error) throw loves.error || voices.error;

@@ -27,7 +27,7 @@ export default function CommunityVoices() {
         .select("id, slug, title, excerpt, category, published_at, community_authors!author_id(display_name, slug)")
         .eq("city_id",cityId)
         .eq("status", "published")
-        .neq("category", "throwback")
+        .neq("category", "throwback").not("slug","like","notice-%")
         .order("published_at", { ascending: false })
         .limit(30);
       if (error) throw error;
