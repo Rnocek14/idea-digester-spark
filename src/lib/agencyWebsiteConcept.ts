@@ -19,11 +19,11 @@ export function validConceptPhoto(value:unknown):value is string{
 export function normalizeConcept(value:unknown):WebsiteConcept{
  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Invalid concept file.");
  const v=value as Record<string,unknown>;
- if(v.version!==1||!Array.isArray(v.services)||v.services.length>6)throw Error("Unsupported concept format.");
+ if(v['version']!==1||!Array.isArray(v['services'])||v['services'].length>6)throw Error("Unsupported concept format.");
  const fields=Object.fromEntries(Object.entries(LIMITS).map(([k,max])=>[k,clean(v[k],max)])) as Pick<WebsiteConcept,keyof typeof LIMITS>;
- if(typeof v.style!=="string"||!Object.hasOwn(CONCEPT_STYLES,v.style))throw Error("Unknown design style.");
- if(v.photo&&!validConceptPhoto(v.photo))throw Error("Only embedded JPEG, PNG or WebP photos under 2 MB are supported.");
- return {version:1,...fields,style:v.style as ConceptStyle,photo:typeof v.photo==="string"?v.photo:"",services:v.services.map(s=>{const row=s&&typeof s==="object"?s as Record<string,unknown>:{};return {title:clean(row.title,100),description:clean(row.description,400)}})};
+ if(typeof v['style']!=="string"||!Object.hasOwn(CONCEPT_STYLES,v['style']))throw Error("Unknown design style.");
+ if(v['photo']&&!validConceptPhoto(v['photo']))throw Error("Only embedded JPEG, PNG or WebP photos under 2 MB are supported.");
+ return {version:1,...fields,style:v['style'] as ConceptStyle,photo:typeof v['photo']==="string"?v['photo']:"",services:v['services'].map(s=>{const row=s&&typeof s==="object"?s as Record<string,unknown>:{};return {title:clean(row['title'],100),description:clean(row['description'],400)}})};
 }
 export function conceptProblems(v:WebsiteConcept):string[]{
  const out:string[]=[];
