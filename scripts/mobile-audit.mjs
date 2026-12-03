@@ -373,12 +373,28 @@ async function main() {
           await townNav.getByRole('button',{name:'Later',exact:true}).click()
           await page.locator('#town-later').waitFor({state:'visible'})
           await page.locator('#town-later').getByRole('link',{name:/This weekend/}).waitFor()
+          stage='weekend planner'
+          const planner=page.getByRole('region',{name:'Weekend planner'})
+          await planner.getByRole('button',{name:'Today',exact:true}).click()
+          await planner.getByRole('link',{name:/Community Art Evening/}).waitFor()
+          await planner.getByRole('button',{name:'7 days',exact:true}).click()
+          await planner.getByRole('link',{name:/Fish Fry - Test Listing/}).waitFor()
           stage='explore panel'
           await townNav.getByRole('button',{name:'Explore',exact:true}).click()
           const explore=page.locator('#town-explore')
           await explore.waitFor({state:'visible'})
           await explore.getByRole('heading',{name:'The community notebook',exact:true}).waitFor()
           await explore.getByRole('region',{name:'Daily local discoveries'}).waitFor()
+          stage='passport persistence'
+          const passport=explore.getByRole('region',{name:'Your local passport'})
+          await passport.getByRole('button',{name:'Mark complete: Walk a stretch of the Shore Path',exact:true}).click()
+          await passport.getByRole('button',{name:'Unmark: Walk a stretch of the Shore Path',exact:true}).waitFor()
+          await page.reload({waitUntil:'domcontentloaded'})
+          await passport.getByRole('button',{name:'Unmark: Walk a stretch of the Shore Path',exact:true}).waitFor()
+          await passport.getByRole('button',{name:'Unmark: Walk a stretch of the Shore Path',exact:true}).click()
+          await explore.getByRole('region',{name:'Local photographs and then and now'}).waitFor()
+          await explore.getByRole('region',{name:'Local photographs and then and now'}).getByText(/Then & Now · Yerkes Observatory/).click()
+          await explore.getByText('Yerkes Observatory · September 22, 2023',{exact:true}).waitFor()
           const discoveryOrder=await explore.evaluate(el=>el.querySelector('[aria-label="Daily local discoveries"]').getBoundingClientRect().top < el.querySelector('[aria-label="Browse local categories"]').getBoundingClientRect().top)
           if(!discoveryOrder)throw Error('Categories appear before discoveries')
           const layout=await page.evaluate('('+AUDIT_FN+')()')
@@ -431,6 +447,12 @@ async function main() {
           if(!page.url().includes('place=55555555-5555-4555-8555-555555555555'))throw Error('Place link did not preserve exact record')
           if(await page.getByRole('heading',{name:'Test Repair',exact:true}).count())throw Error('Unrelated business on focused listing')
           await page.getByRole('button',{name:'Share this place: Test Lakeside Cafe',exact:true}).waitFor()
+          stage='favorite persistence'
+          await page.getByRole('button',{name:'Save favorite: Test Lakeside Cafe',exact:true}).click()
+          await page.getByRole('button',{name:'Remove favorite: Test Lakeside Cafe',exact:true}).waitFor()
+          await page.reload({waitUntil:'domcontentloaded'})
+          await page.getByRole('button',{name:'Remove favorite: Test Lakeside Cafe',exact:true}).waitFor()
+          await page.getByRole('button',{name:'Remove favorite: Test Lakeside Cafe',exact:true}).click()
           await page.goBack({waitUntil:'domcontentloaded'})
           await finder.getByRole('searchbox',{name:'Search places to eat'}).fill('no match')
           await finder.getByText(/No matching dining places/).waitFor()
@@ -448,7 +470,40 @@ async function main() {
           await page.getByRole('button',{name:'Share this note: A lovely local note',exact:true}).waitFor()
           await page.goto(base+'/community/local-love?note=88888888-8888-4888-8888-888888888888',{waitUntil:'domcontentloaded'})
           await page.getByText('This note is unavailable or no longer published.',{exact:true}).waitFor()
-          console.log('['+vp.name+'] town tabs, agenda, news order, search/calendar parity, dining, fish fry and public-record links: passed')
+          stage='public bulletin board'
+          let boardRead=false
+          await page.route('**/rest/v1/community_posts**',async route=>{
+            const req=route.request(),u=new URL(req.url()),cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,OPTIONS','content-type':'application/json'}
+            if(u.searchParams.get('slug')!=='like.notice-%')return route.continue()
+            if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
+            if(req.method()!=='GET')return route.abort()
+            if(u.searchParams.get('status')!=='eq.published'||u.searchParams.get('city_id')!=='eq.default'||u.searchParams.get('category')!=='eq.neighbor_notes')throw Error('Board query not restricted to public notices in this city')
+            boardRead=true
+            const row={id:'99999999-9999-4999-8999-999999999999',slug:'notice-fundraiser-99999999-9999-4999-8999-999999999999',title:'Test neighborhood fundraiser',body_md:'Join the community gathering at a public venue.',published_at:new Date(Date.now()-3600000).toISOString()}
+            return route.fulfill({status:200,headers:cors,body:JSON.stringify([row,{...row,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',slug:'notice-garage-sale-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',title:'Expired test notice',published_at:new Date(Date.now()-16*86400000).toISOString()},{...row,id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',slug:'ordinary-post',title:'Unrelated test post'}])})
+          })
+          await page.goto(base+'/?section=explore#neighborhood-board',{waitUntil:'domcontentloaded'})
+          const board=page.getByRole('region',{name:'Neighborhood bulletin board'})
+          await board.getByRole('heading',{name:'Test neighborhood fundraiser',exact:true}).waitFor()
+          if(!boardRead)throw Error('Board query fixture was not used')
+          if(await board.getByText('Expired test notice',{exact:true}).count()||await board.getByText('Unrelated test post',{exact:true}).count())throw Error('Expired or unrelated content displayed')
+          await board.getByRole('combobox',{name:'Browse notices'}).selectOption('garage-sale')
+          await board.getByText(/No current garage sales listed/).waitFor()
+          stage='private notice submission'
+          let sentNotice=null
+          await page.route('**/functions/v1/submit-community**',async route=>{
+            const req=route.request(),cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'POST,OPTIONS','content-type':'application/json'}
+            if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
+            sentNotice=req.postDataJSON()
+            return route.fulfill({status:200,headers:cors,body:'{"success":true}'})
+          })
+          await board.getByRole('link',{name:'Share a neighborhood notice',exact:true}).click()
+          await page.getByRole('combobox',{name:'Notice type'}).selectOption('fundraiser')
+          await page.locator('#tip-body').fill('A fictional fixture for a public neighborhood fundraiser.')
+          await page.getByRole('button',{name:'Send notice for review',exact:true}).click()
+          await page.getByText('Notice request received for editorial review.',{exact:true}).waitFor()
+          if(sentNotice?.kind!=='tip'||!sentNotice?.body?.startsWith('Neighborhood board · fundraiser\n'))throw Error('Notice did not enter the private tip workflow')
+          console.log('['+vp.name+'] resident flow, public sharing, personal favorites, passport, weekend, photos and private notice intake: passed')
         } catch(e) {
           console.log('['+vp.name+'] ERROR town discovery ('+stage+'): '+e.message.slice(0,1200))
           failures.push({vp:vp.name,route:'town-discovery',error:e.message})
