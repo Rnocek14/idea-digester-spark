@@ -15,10 +15,10 @@ function EventCard({event,cityId,showDate=false}:{event:EventRow;cityId:string;s
  const g=eventGuide(event);
  return <li className="rounded-md border border-slate-200 bg-white flex items-start gap-3 p-3 sm:p-4">
    <Link to={eventPath(event.id)} className="group min-h-11 min-w-0 flex-1">
-    <p className="text-xs font-medium text-slate-500">{[showDate?g.date:undefined,g.time||"Time not listed"].filter(Boolean).join(" · ")}</p>
+    <p className="text-xs font-medium text-slate-500">{[showDate?g.date:undefined,event.event_date?g.time||"Time not listed":"Recurring schedule · confirm occurrence"].filter(Boolean).join(" · ")}</p>
     <h3 className="mt-1 font-display text-lg leading-snug font-semibold text-slate-900 group-hover:text-blue-700 break-words">{g.title}</h3>
     {g.venue&&<p className="mt-1 text-sm text-slate-600 flex items-start gap-1.5"><MapPin className="h-4 w-4 shrink-0 mt-0.5"/><span className="break-words">{g.venue}</span></p>}
-    {!g.dateVerified&&<p className="mt-1 text-xs text-slate-500">Listed date · check organizer</p>}
+    {event.event_date&&!g.dateVerified&&<p className="mt-1 text-xs text-slate-500">Listed date · check organizer</p>}
     <span className="mt-1 inline-flex items-center text-xs font-medium text-blue-700">Event details <ChevronRight className="h-3 w-3"/></span>
    </Link>
    <SavePlanButton cityId={cityId} event={event} compact/>
@@ -40,6 +40,8 @@ export default function Events(){
  },[filtered]);
  const selectedVenue=filters.venue?events.find(e=>venueKey(e)===filters.venue):undefined;
  const venue=selectedVenue?eventGuide(selectedVenue).venue:"";
+ const venueRows=filters.venue?events.filter(e=>venueKey(e)===filters.venue):[];
+ const addresses=[...new Set(venueRows.map(e=>eventGuide(e).address).filter(Boolean))];
  function change(key:string,value:string){
   setParams(prev=>{const next=new URLSearchParams(prev);if(value&&value!=="all")next.set(key,value);else next.delete(key);return next;},{replace:true});
  }
@@ -47,20 +49,21 @@ export default function Events(){
  const query=saved?savedQuery:{isLoading,isError,refetch};
  return <PageShell>
   <PageMeta title={city.city_name+" Events Calendar — What's On"} description={"Live music, dining, festivals and local events around "+city.city_name+"."} path="/events" noindex={saved||!!filters.q||!!filters.venue}/>
-  <div className="mx-auto max-w-5xl px-2 sm:px-6 py-5">
+  <main className="mx-auto max-w-4xl px-2 sm:px-6 py-5">
    <header className="border-b border-slate-200 pb-5 mb-4">
     <p className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-slate-500"><CalendarDays className="h-4 w-4"/>{city.id==="default"?"Around the lake":"Around "+city.city_name}</p>
     <h1 className="mt-2 font-display text-4xl sm:text-5xl tracking-tight font-semibold text-slate-900">{saved?"My Plans":venue||"What's On"}</h1>
-    <p className="mt-2 text-sm leading-relaxed text-slate-600">{saved?"Keep everything you're thinking about doing in one place. Saved on this device.":venue?"Upcoming events listed for this venue.":"Find something to do, from live music and dinner to community events."}</p>
+    {!saved&&venue&&<div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-600">{addresses.length===1&&<span className="flex items-center gap-1"><MapPin className="h-4 w-4"/>{addresses[0]}</span>}<span>{venueRows.length} upcoming listed {venueRows.length===1?"event":"events"}</span></div>}
+    <p className="mt-2 text-sm leading-relaxed text-slate-600">{saved?"Keep everything you're thinking about doing in one place. Saved on this device.":venue?"Explore upcoming entertainment, dining events and other activities at this venue.":"Find something to do, from live music and dinner to community events."}</p>
    </header>
    <div className="mb-4 grid grid-cols-2 gap-2 rounded-md bg-stone-100 p-1" role="group" aria-label="Discovery view">
     <button type="button" aria-pressed={!saved} onClick={()=>change("view","")} className={"min-h-11 rounded px-3 text-sm font-semibold "+(!saved?"bg-white shadow-sm text-slate-900":"text-slate-600")}>Explore events</button>
     <button type="button" aria-pressed={saved} onClick={()=>change("view","saved")} className={"min-h-11 rounded px-3 text-sm font-semibold flex justify-center items-center gap-1.5 "+(saved?"bg-white shadow-sm text-slate-900":"text-slate-600")}><Bookmark className="h-4 w-4"/>My Plans{plans.length?" ("+plans.length+")":""}</button>
    </div>
    {!saved&&<section aria-label="Find local events" className="mb-5 space-y-3">
-    <div className="flex flex-wrap gap-2" role="group" aria-label="When">{DATE_FILTERS.map(o=><button key={o.value} type="button" aria-pressed={filters.when===o.value} onClick={()=>change("when",o.value)} className={"min-h-11 rounded-md border px-3 text-sm "+(filters.when===o.value?"bg-slate-900 text-white border-slate-900":"bg-white border-slate-200 text-slate-700")}>{o.label}</button>)}</div>
+    <div className="flex flex-wrap gap-2" role="group" aria-label="When">{DATE_FILTERS.map(o=><button key={o.value} type="button" aria-pressed={filters.when===o.value} onClick={()=>change("when",o.value)} className={"min-h-11 rounded-md border px-3 text-sm "+(filters.when===o.value?"bg-[hsl(var(--lake-navy))] text-white border-[hsl(var(--lake-navy))]":"bg-white border-slate-200 text-slate-700")}>{o.label}</button>)}</div>
     <label className="block"><span className="sr-only">Search events, venues or performers</span><div className="flex items-center gap-2 border border-slate-200 rounded-md bg-white px-3"><Search className="h-4 w-4 shrink-0 text-slate-500"/><input type="search" maxLength={100} className="min-h-11 min-w-0 flex-1 text-base bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-slate-400 rounded" placeholder="Event, venue or performer" value={filters.q} onChange={e=>change("q",e.target.value)}/></div></label>
-    <div className="flex flex-wrap gap-2" role="group" aria-label="Category">{TOPIC_FILTERS.map(o=><button key={o.value} type="button" aria-pressed={filters.topic===o.value} onClick={()=>change("category",o.value)} className={"min-h-11 rounded-full border px-3 text-xs font-medium "+(filters.topic===o.value?"bg-slate-900 border-slate-900 text-white":"bg-white border-slate-200 text-slate-700")}>{o.label}</button>)}</div>
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Category">{TOPIC_FILTERS.map(o=><button key={o.value} type="button" aria-pressed={filters.topic===o.value} onClick={()=>change("category",o.value)} className={"min-h-11 rounded-full border px-3 text-xs font-medium "+(filters.topic===o.value?"bg-[hsl(var(--lake-navy))] border-[hsl(var(--lake-navy))] text-white":"bg-white border-slate-200 text-slate-700")}>{o.label}</button>)}</div>
     <div className="flex flex-wrap items-center gap-3">
      <label className="flex items-center gap-2 text-xs text-slate-600">Location <select aria-label="Location" value={filters.geo} onChange={e=>change("geo",e.target.value)} className="min-h-11 rounded border border-slate-200 bg-white px-2 text-sm"><option value="all">All locations</option><option value="local">{city.city_name}</option><option value="area">{city.id==="default"?"Walworth County":"Nearby area"}</option></select></label>
      {filters.venue&&<button type="button" onClick={()=>change("venue","")} className="min-h-11 rounded border px-3 text-xs">Clear venue</button>}
@@ -90,6 +93,6 @@ export default function Events(){
     <Link to="/submit?kind=event" className="inline-flex min-h-11 items-center text-sm font-medium text-blue-700 hover:underline">Hosting an event? Add it to Brief →</Link>
     <InlineSubscribeCTA/>
    </div>
-  </div>
+  </main>
  </PageShell>;
 }

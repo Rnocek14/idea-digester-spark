@@ -55,6 +55,7 @@ export function mergeIdentity(row: Partial<CityIdentity> & { theme?: Partial<Cit
   return {
     ...DEFAULT_IDENTITY,
     ...row,
+    timezone: row.timezone || (row.id === "default" ? DEFAULT_IDENTITY.timezone : undefined),
     theme: {
       ...DEFAULT_THEME,
       ...(row.theme ?? {}),

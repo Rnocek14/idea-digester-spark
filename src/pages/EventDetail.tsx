@@ -14,7 +14,7 @@ import {InlineSubscribeCTA} from "@/components/InlineSubscribeCTA";
 import {downloadIcs,formatFullDate,validEventDate,validTimezone,type EventRow} from "@/lib/eventUtils";
 import {eventGuide,canShowEvent,eventPath,venueKey,venueCalendarPath} from "@/lib/eventGuide";
 import {shareBrief} from "@/lib/shareBrief";
-import {usePageView,pillarFromCategory} from "@/lib/trackStoryEvent";
+import {usePageView} from "@/lib/trackStoryEvent";
 
 export default function EventDetail(){
  const {id}=useParams<{id:string}>();
@@ -34,7 +34,7 @@ export default function EventDetail(){
  });
  const calendar=useDiscoveryEvents();
  const [shareStatus,setShareStatus]=useState("");
- usePageView({pillar:pillarFromCategory(event?.category),entityType:"event",entityId:event?.id??null,slug:id,enabled:!!event});
+ usePageView({pillar:"events",entityType:"event",entityId:event?.id??null,slug:id,enabled:!!event});
  if(isLoading)return <PageShell><div className="mx-auto max-w-3xl py-16 text-center text-sm text-slate-500">Loading event…</div></PageShell>;
  if(isError)return <PageShell><div className="mx-auto max-w-xl py-14 space-y-3 text-center"><h1 className="text-xl font-semibold">Event temporarily unavailable</h1><Button variant="outline" onClick={()=>void refetch()}>Try again</Button><p><Link to="/events" className="underline">Browse all events</Link></p></div></PageShell>;
  if(!event)return <PageShell><PageMeta title={"Event unavailable — "+city.site_name} description="This event is not available in this edition." path={eventPath(id||"unavailable")} noindex/><div className="mx-auto max-w-xl py-14 space-y-3 text-center"><h1 className="text-xl font-semibold">Event unavailable</h1><p className="text-sm text-slate-600">It may have ended, been removed or require a schedule correction.</p><Link to="/events" className="text-blue-700 underline">Browse upcoming events</Link></div></PageShell>;
@@ -49,7 +49,7 @@ export default function EventDetail(){
  const share=async()=>{const result=await shareBrief(g.title,url);setShareStatus(result==="copied"?"Event link copied.":result==="unavailable"?"Copy this page’s address to share it.":"");};
  const timed=!!g.time&&!!validTimezone(city.timezone);
  // Do not invent an address, admission, end time or current cancellation state.
- const structured=dated&&g.dateVerified&&!past&&g.venue?{
+ const structured=dated&&g.dateVerified&&!past&&g.venue&&g.address?{
   "@context":"https://schema.org","@type":"Event",name:g.title,startDate:event.event_date,
   location:{"@type":"Place",name:g.venue,...(g.address?{address:g.address}:{})},
   description:g.lead,url

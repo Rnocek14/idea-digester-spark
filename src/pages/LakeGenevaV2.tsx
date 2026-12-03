@@ -157,6 +157,10 @@ type Story = {
   id: string;
   title: string;
   event_date?: string | null | undefined;
+  event_time?: string | null | undefined;
+  performer?: string | null | undefined;
+  metadata?: EventRow["metadata"];
+  source?: EventRow["source"];
   content_website: string | null;
   content_lg_base: string | null;
   summary: string | null;
@@ -802,7 +806,7 @@ const LakeGenevaV2 = () => {
                         key={story.id}
                         id={story.id}
                         title={story.title}
-                        summary={story.event_date?eventGuide(story as EventRow).lead:story.summary}
+                        summary={story.event_date?eventGuide({...story,event_date:story.event_date??null,event_time:story.event_time??null}).lead:story.summary}
                         imageUrl={story.image_url}
                         category={story.category}
                         url={story.original_url}
@@ -834,7 +838,7 @@ const LakeGenevaV2 = () => {
                           <StoryCard
                             id={story.id}
                             title={story.title}
-                            summary={story.event_date?eventGuide(story as EventRow).lead:story.summary}
+                            summary={story.event_date?eventGuide({...story,event_date:story.event_date??null,event_time:story.event_time??null}).lead:story.summary}
                             imageUrl={story.image_url}
                             category={story.category}
                             url={story.original_url}
@@ -1038,7 +1042,7 @@ const LakeGenevaV2 = () => {
                                         <StoryCard
                                           id={story.id}
                                           title={story.title}
-                                          summary={story.event_date?eventGuide(story as EventRow).lead:story.summary}
+                                          summary={story.event_date?eventGuide({...story,event_date:story.event_date??null,event_time:story.event_time??null}).lead:story.summary}
                                           imageUrl={story.image_url}
                                           category={story.category}
                                           url={story.original_url}
@@ -1128,7 +1132,7 @@ const LakeGenevaV2 = () => {
                             <StoryCard
                               id={story.id}
                               title={story.title}
-                              summary={story.event_date?eventGuide(story as EventRow).lead:story.summary}
+                              summary={story.event_date?eventGuide({...story,event_date:story.event_date??null,event_time:story.event_time??null}).lead:story.summary}
                               imageUrl={story.image_url}
                               category={story.category}
                               url={story.original_url}
@@ -1161,7 +1165,7 @@ const LakeGenevaV2 = () => {
                       <StoryCard
                         id={story.id}
                         title={story.title}
-                        summary={story.event_date?eventGuide(story as EventRow).lead:story.summary}
+                        summary={story.event_date?eventGuide({...story,event_date:story.event_date??null,event_time:story.event_time??null}).lead:story.summary}
                         imageUrl={story.image_url}
                         category={story.category}
                         url={story.original_url}
