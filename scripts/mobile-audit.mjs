@@ -265,7 +265,7 @@ async function main() {
           stage='advertiser discovery'
           await page.goto(base+'/',{waitUntil:'domcontentloaded'})
           await page.locator('nav[aria-label="Main navigation"] summary').click()
-          await page.getByRole('link',{name:'Advertise with the Brief',exact:true}).click()
+          await page.getByRole('link',{name:'For businesses · Advertise',exact:true}).click()
           stage='advertiser form hydration'
           await page.locator('form[data-ready="true"]').waitFor()
           await page.locator('#businessName').fill('Mock business')
@@ -280,6 +280,18 @@ async function main() {
           const lead=writes.find(w=>w.table==='advertiser_leads')
           if(!lead||lead.body.source!=='advertise_page'||lead.body.status!=='new'||new URL(lead.url).searchParams.has('select')||lead.prefer.includes('return=representation'))throw new Error('Lead submission must be insert-only')
           if(!lead.body.notes?.startsWith('Campaign interest: National network (future)\n')||!lead.body.notes.includes('Requested markets: Future eligible editions'))throw Error('Network interest was not recorded')
+          stage='website service inquiry'
+          await page.getByRole('button',{name:'Send another inquiry',exact:true}).click()
+          await page.getByRole('link',{name:'Discuss a website →',exact:true}).click()
+          if(await page.locator('#service').inputValue()!=='website'||await page.locator('#reach').count())throw new Error('Website inquiry must not include campaign targeting')
+          await page.locator('#businessName').fill('Mock website prospect')
+          await page.locator('#contactName').fill('Mock contact')
+          await page.locator('#email').fill('brief-web-test@example.test')
+          await page.locator('#notes').fill('Mock website project')
+          await page.getByRole('button',{name:'Submit Inquiry',exact:true}).click()
+          await page.getByText('Thank you. Your inquiry has been recorded for review.',{exact:true}).waitFor()
+          const serviceLead=writes.filter(w=>w.table==='advertiser_leads').at(-1)
+          if(!serviceLead?.body.notes?.startsWith('Service interest: Website design & care\n')||serviceLead.body.notes.includes('National network'))throw new Error('Service interest incorrectly routed')
           if(notifications!==0)throw new Error('Public lead form attempted to send a notification')
           console.log(`[${vp.name}] mocked campaign signup and advertiser inquiry: passed`)
         } catch(e) {

@@ -1,3 +1,4 @@
+import {BUSINESS_SERVICES,BUSINESS_SERVICE_LABELS,inquiryService} from "@/lib/businessServiceInterest";
 import {AD_REACH_LABELS,advertisingInterestScope} from "@/lib/advertisingInterest";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -61,6 +62,7 @@ const statusColors: Record<string, string> = {
 const Leads = () => {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [sourceFilter, setSourceFilter] = useState<string>("all");
+  const [serviceFilter,setServiceFilter]=useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [editNotes, setEditNotes] = useState("");
@@ -157,7 +159,7 @@ const Leads = () => {
       lead.business_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       lead.contact_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       lead.email.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesStatus && matchesSource && matchesSearch;
+    return matchesStatus && matchesSource && matchesSearch && (serviceFilter==="all"||serviceFilter===(inquiryService(lead.notes)||"unknown"));
   });
 
   const handleLeadClick = (lead: Lead) => {
@@ -179,7 +181,7 @@ const Leads = () => {
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Leads Pipeline</h1>
         <p className="text-sm text-gray-600 mt-1">
-          Manage advertiser inquiries and track your sales pipeline
+          One commercial pipeline for advertising, website and marketing inquiries. Editorial coverage is managed separately.
         </p>
         <Button className="mt-3" onClick={()=>setAdding(true)}>Add verified business contact</Button>
         <Dialog open={adding} onOpenChange={setAdding}>
@@ -277,6 +279,7 @@ const Leads = () => {
               <SelectItem value="lost">Lost</SelectItem>
             </SelectContent>
           </Select>
+          <Select value={serviceFilter} onValueChange={setServiceFilter}><SelectTrigger className="w-full sm:w-[190px]"><SelectValue placeholder="All services"/></SelectTrigger><SelectContent><SelectItem value="all">All services</SelectItem>{BUSINESS_SERVICES.map(service=><SelectItem key={service} value={service}>{BUSINESS_SERVICE_LABELS[service]}</SelectItem>)}<SelectItem value="unknown">Unclassified / legacy</SelectItem></SelectContent></Select>
           <Select value={sourceFilter} onValueChange={setSourceFilter}>
             <SelectTrigger className="w-full sm:w-[180px]">
               <SelectValue placeholder="All sources" />
@@ -355,6 +358,7 @@ const Leads = () => {
                       <span className="text-xs text-gray-600 capitalize">
                         {lead.source.replace('_', ' ')}
                       </span>
+                      {inquiryService(lead.notes)&&<p className="mt-1 text-xs font-medium text-slate-700">{BUSINESS_SERVICE_LABELS[inquiryService(lead.notes)!]}</p>}
                       {advertisingInterestScope(lead.notes)&&<p className="mt-1 text-xs font-medium text-slate-700">{AD_REACH_LABELS[advertisingInterestScope(lead.notes)!]}</p>}
                     </td>
                     <td className="px-4 py-3">
