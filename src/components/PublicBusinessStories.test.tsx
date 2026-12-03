@@ -21,7 +21,7 @@ describe("business story reader journey",()=>{
   expect(screen.getByRole("link",{name:"Find things to do"})).toHaveAttribute("href","/events");
   expect(screen.getByRole("link",{name:"Get the free weekly email"})).toHaveAttribute("href","/#subscribe");
   fireEvent.click(screen.getByRole("button",{name:"Share this story"}));
-  expect(fixture.share).toHaveBeenCalledWith(story.headline,"https://lakegenevabrief.com/businesses?story="+fixture.id);
+  expect(fixture.share).toHaveBeenCalledWith(story.headline,"https://lakegenevabrief.com/businesses?story="+fixture.id+"&campaign=story-"+fixture.id);
   await screen.findByText("Story link copied.");cleanup();
  });
  it("does not advertise a newsletter in an edition without enabled signup",()=>{

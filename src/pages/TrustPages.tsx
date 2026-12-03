@@ -94,7 +94,7 @@ export function Privacy() {
       path="/privacy"
     >
       <h1>Privacy Policy</h1>
-      <p><em>Last updated: July 2026</em></p>
+      <p><em>Last updated: December 2026</em></p>
 
       <h2>What we collect</h2>
       <ul>
@@ -109,7 +109,7 @@ export function Privacy() {
           waitlist (with your email and zip) so we know where to launch next.
         </li>
         <li>
-          <strong>Reading activity</strong> — limited website signals such as clicks and completed-read events, associated with a random browser identifier. We use aggregate reports to improve coverage, not to identify individual readers. Browser Do Not Track is respected by our updated story-event logging. Older email editions may contain recipient-linked open and click tracking.
+          <strong>Reading activity</strong> — limited website signals such as clicks and completed-read events, associated with a random browser identifier. We use aggregate reports to improve coverage, not to identify individual readers. Browser Do Not Track is respected by our story-event logging and campaign capture. Shared story links may contain a public story code, not a personal identifier. If you later subscribe in the same browser tab, the first recorded campaign can be saved as the signup source. We use these aggregate figures to improve coverage; we do not match individual reading histories to email addresses for this report. Older email editions may contain recipient-linked open and click tracking.
         </li>
       </ul>
 
