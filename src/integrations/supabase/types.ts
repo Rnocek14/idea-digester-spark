@@ -404,6 +404,69 @@ export type Database = {
           },
         ]
       }
+      business_engagements: {
+        Row: {
+          lead_id: string
+          service: string
+          stage: string
+          goal: string
+          scope: string
+          setup_fee_cents: number | null
+          monthly_fee_cents: number | null
+          agreement_reference: string
+          build_brief: string
+          preview_reference: string
+          qa_summary: string
+          client_approval_reference: string
+          delivery_reference: string
+          next_action: string
+          next_due_date: string | null
+          revision: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          lead_id: string
+          service: string
+          stage?: string
+          goal?: string
+          scope?: string
+          setup_fee_cents?: number | null
+          monthly_fee_cents?: number | null
+          agreement_reference?: string
+          build_brief?: string
+          preview_reference?: string
+          qa_summary?: string
+          client_approval_reference?: string
+          delivery_reference?: string
+          next_action?: string
+          next_due_date?: string | null
+          revision?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          lead_id?: string
+          service?: string
+          stage?: string
+          goal?: string
+          scope?: string
+          setup_fee_cents?: number | null
+          monthly_fee_cents?: number | null
+          agreement_reference?: string
+          build_brief?: string
+          preview_reference?: string
+          qa_summary?: string
+          client_approval_reference?: string
+          delivery_reference?: string
+          next_action?: string
+          next_due_date?: string | null
+          revision?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [{foreignKeyName: "business_engagements_lead_id_fkey"; columns: ["lead_id"]; isOneToOne: true; referencedRelation: "advertiser_leads"; referencedColumns: ["id"]}]
+      }
       business_stories: {
         Row: {
           city_id: string
