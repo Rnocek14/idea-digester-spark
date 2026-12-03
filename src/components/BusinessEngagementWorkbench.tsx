@@ -1,3 +1,4 @@
+import AgencyWebsiteStudio from "@/components/AgencyWebsiteStudio";
 import {useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {supabase} from "@/integrations/supabase/client";
@@ -41,6 +42,7 @@ function ProjectEditor({record,lead,onSaved}:{record:Engagement;lead:Lead;onSave
   {text("agreement_reference","Written agreement reference (no credentials or payment details)",1000,locked,2)}
   {["agreed","production","review","delivered"].includes(record.stage)&&<div className="space-y-3 border-t pt-3"><h3 className="font-semibold">Production & quality assurance</h3>{text("build_brief","Verified public business facts, authorized assets and private preview requirements",4000,proofLocked,5)}{text("preview_reference","Private preview/version reference",1000,proofLocked,2)}{text("qa_summary","QA evidence: mobile, accessibility, forms/links, facts, asset rights and scope",2000,proofLocked,4)}{record.stage==="review"&&<p className="text-xs text-muted-foreground">Return to production to revise the reviewed work. That clears prior QA and approval.</p>}</div>}
   {["review","delivered"].includes(record.stage)&&<div className="space-y-3 border-t pt-3"><h3 className="font-semibold">Approval & actual delivery</h3>{text("client_approval_reference","Client approval reference for the exact reviewed version",1000,finished,2)}{text("delivery_reference","Completed delivery / verification reference",1000,finished,2)}</div>}
+  {["agreed","production"].includes(record.stage)&&["website","both"].includes(record.service)&&<AgencyWebsiteStudio businessName={lead.business_name} onBrief={brief=>{const next=[draft.build_brief.trim(),brief].filter(Boolean).join("\n\n");if(next.length>4000){setError("The combined project brief exceeds 4,000 characters.");return false;}set("build_brief",next);return true}}/>}
   {text("next_action","Next action",1000,false,2)}
   <label className="block space-y-1 text-sm font-medium">Next due date<Input type="date" value={draft.next_due_date||""} disabled={busy} onChange={e=>set("next_due_date",e.target.value||null)}/></label>
   {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}{message&&<p role="status" className="text-sm">{message}</p>}
