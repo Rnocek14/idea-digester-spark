@@ -262,17 +262,24 @@ async function main() {
           await signup.getByText('Thanks for your request.',{exact:true}).waitFor()
           const subscriber=writes.find(w=>w.table==='subscribers')
           if(!subscriber||subscriber.body.source!=='campaign:qa-local-partner'||subscriber.body.email!=='brief-test@example.test')throw new Error('Signup did not preserve campaign attribution')
+          stage='advertiser discovery'
+          await page.goto(base+'/',{waitUntil:'domcontentloaded'})
+          await page.locator('nav[aria-label="Main navigation"] summary').click()
+          await page.getByRole('link',{name:'Advertise with the Brief',exact:true}).click()
           stage='advertiser form hydration'
-          await page.goto(base+'/advertise',{waitUntil:'domcontentloaded'})
           await page.locator('form[data-ready="true"]').waitFor()
           await page.locator('#businessName').fill('Mock business')
           await page.locator('#contactName').fill('Mock contact')
           await page.locator('#email').fill('brief-test@example.test')
+          await page.locator('#reach').selectOption('national')
+          await page.locator('#markets').fill('Future eligible editions')
+          await page.locator('#notes').fill('Mock product campaign')
           stage='advertiser inquiry submission'
           await page.getByRole('button',{name:'Submit Inquiry',exact:true}).click()
           await page.getByText('Thank you. Your inquiry has been recorded for review.',{exact:true}).waitFor()
           const lead=writes.find(w=>w.table==='advertiser_leads')
           if(!lead||lead.body.source!=='advertise_page'||lead.body.status!=='new'||new URL(lead.url).searchParams.has('select')||lead.prefer.includes('return=representation'))throw new Error('Lead submission must be insert-only')
+          if(!lead.body.notes?.startsWith('Campaign interest: National network (future)\n')||!lead.body.notes.includes('Requested markets: Future eligible editions'))throw Error('Network interest was not recorded')
           if(notifications!==0)throw new Error('Public lead form attempted to send a notification')
           console.log(`[${vp.name}] mocked campaign signup and advertiser inquiry: passed`)
         } catch(e) {

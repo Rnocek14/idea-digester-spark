@@ -1,3 +1,4 @@
+import {AD_REACH_LABELS,advertisingInterestScope} from "@/lib/advertisingInterest";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -354,6 +355,7 @@ const Leads = () => {
                       <span className="text-xs text-gray-600 capitalize">
                         {lead.source.replace('_', ' ')}
                       </span>
+                      {advertisingInterestScope(lead.notes)&&<p className="mt-1 text-xs font-medium text-slate-700">{AD_REACH_LABELS[advertisingInterestScope(lead.notes)!]}</p>}
                     </td>
                     <td className="px-4 py-3">
                       <Badge
