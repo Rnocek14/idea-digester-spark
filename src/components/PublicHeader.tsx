@@ -39,7 +39,7 @@ export const PublicHeader = ({ signupHref }: { signupHref?: string }) => {
     <header className="relative z-30 border-b border-[#ded9cb] bg-[#fffdf8]">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="flex min-h-[60px] items-center justify-between gap-3 py-2">
-          <Link to="/" className="min-w-0 text-[#273e39] hover:text-[#526d60]"><span className="block font-display text-xl font-bold leading-tight tracking-tight sm:text-3xl">{city.site_name}</span><span className="hidden mt-0.5 text-[11px] tracking-wide text-[#68736a] sm:block">{city.theme.region_line}</span></Link>
+          <Link to="/" className="min-w-0 text-[#273e39] hover:text-[#526d60]"><span className="block font-display text-xl font-bold leading-tight tracking-tight sm:text-3xl">{city.site_name}</span><span className="mt-0.5 block text-[11px] italic leading-snug text-[#68736a] sm:text-xs">{city.id === "default" ? "Life around the lake" : "Life around town"}</span></Link>
           <div className="flex shrink-0 items-center gap-2">
             {city.id === "default" && <a href={subscribe} className="inline-flex min-h-11 items-center rounded-md px-2 text-xs font-semibold text-[#405c4d] hover:bg-[#edf1eb] sm:px-3 sm:text-sm">Get the Brief</a>}
             <Link to="/submit" className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-[#405c4d] px-2.5 text-xs font-semibold text-white hover:bg-[#30493c] sm:gap-2 sm:px-4 sm:text-sm"><Plus className="h-4 w-4 shrink-0" />Share<span className="hidden sm:inline"> something</span></Link>

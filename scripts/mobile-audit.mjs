@@ -13,7 +13,7 @@
 // Usage: node scripts/mobile-audit.mjs   (requires dist/ from a prior build)
 
 import { createServer } from 'node:http'
-import { readFile } from 'node:fs/promises'
+import { readFile, mkdir } from 'node:fs/promises'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, extname, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -160,6 +160,8 @@ async function main() {
   const base = externalBase || `http://127.0.0.1:${server.address().port}`
 
   const failures = []
+  const screenshotDir = process.env.BRIEF_SCREENSHOT_DIR
+  if (screenshotDir) await mkdir(screenshotDir,{recursive:true})
   try {
     for (const vp of VIEWPORTS) {
       const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } })
@@ -178,9 +180,17 @@ async function main() {
           // These only change browser-local state and never write production data.
           if (route === '/') {
             await page.locator('#town-sections[data-ready="true"]').waitFor()
+            if (screenshotDir) {
+              await page.evaluate(()=>window.scrollTo(0,0))
+              await page.screenshot({path:join(screenshotDir,vp.name+'-latest.png'),animations:'disabled'})
+            }
             await page.getByRole('navigation',{name:'Browse town sections'}).getByRole('button',{name:'Explore',exact:true}).click()
             const question = page.locator('#know-the-lake')
             await question.waitFor({ state: 'visible', timeout: 15000 })
+            if (screenshotDir) {
+              await page.locator('#town-explore').scrollIntoViewIfNeeded()
+              await page.screenshot({path:join(screenshotDir,vp.name+'-explore.png'),animations:'disabled'})
+            }
             await page.waitForFunction(()=>new URLSearchParams(location.search).get('section')==='explore')
             const choices = question.getByRole('button')
             if (await choices.count() !== 3) throw new Error('Expected three daily question choices')
@@ -339,7 +349,9 @@ async function main() {
           const discover=page.locator('#discover')
           const search=discover.locator('input[data-ready="true"]')
           await search.waitFor()
-          await discover.getByRole('heading',{name:'Around town.',exact:true}).waitFor()
+          await discover.getByRole('heading',{name:/^(Good (morning|afternoon|evening)|Welcome home), Lake Geneva\.$/}).waitFor()
+          await discover.getByText('The Riviera · April 2025',{exact:true}).waitFor()
+          await discover.getByRole('link',{name:'CC BY-SA 4.0',exact:true}).waitFor()
           const townNav=page.getByRole('navigation',{name:'Browse town sections'})
           await page.locator('#town-sections[data-ready="true"]').waitFor()
           stage='live panel'
@@ -362,6 +374,7 @@ async function main() {
           await townNav.getByRole('button',{name:'Latest',exact:true}).click()
           await page.locator('#latest').waitFor({state:'visible'})
           await page.getByRole('region',{name:'Daily local discoveries'}).waitFor()
+          await page.getByRole('region',{name:'A note from our neighbors'}).waitFor()
           stage='event listing search'
           await search.fill('Community Art Evening')
           await discover.getByRole('link',{name:/Community Art Evening/}).first().waitFor({state:'visible'})
@@ -384,6 +397,17 @@ async function main() {
         }
       }
       await page.close()
+    }
+    if (screenshotDir) {
+      const desktop = await browser.newPage({viewport:{width:1440,height:1000}})
+      try {
+        await desktop.goto(base+'/',{waitUntil:'domcontentloaded'})
+        await desktop.locator('#town-sections[data-ready="true"]').waitFor()
+        await desktop.locator('#town-live').waitFor({state:'visible'})
+        await desktop.locator('#latest').waitFor({state:'visible'})
+        await desktop.locator('#town-later').waitFor({state:'visible'})
+        await desktop.screenshot({path:join(screenshotDir,'desktop-latest.png'),animations:'disabled'})
+      } finally { await desktop.close() }
     }
   } finally {
     server?.close()

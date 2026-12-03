@@ -6,7 +6,9 @@ import { useLocalPlaces } from "@/hooks/useLocalPlaces";
 import { useDiscoveryEvents } from "@/hooks/useDiscoveryEvents";
 import { findDestinations, localDestinations, localSearchPath, matchesLocalQuery, townDateLabel } from "@/lib/localDiscovery";
 import { discoveryPath, eventGuide, eventPath } from "@/lib/eventGuide";
-import lakePhoto from "@/assets/lake-geneva-hero.jpg";
+import TownPhoto from "@/components/TownPhoto";
+import { seasonalGuide, townGreeting, townMastheadPhoto } from "@/lib/townAtmosphere";
+import { discoveryToday } from "@/hooks/useDiscoveryEvents";
 
 type SearchStory = { id: string; title: string; category?: string | null; geo_label?: string | null; event_date?: string | null | undefined };
 
@@ -14,7 +16,14 @@ export default function LocalDiscovery({ stories = [] }: { stories?: SearchStory
   const city = useCityConfig();
   const [query, setQuery] = useState("");
   const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    setReady(true);
+    const sync = () => setNow(new Date());
+    sync();
+    const timer = window.setInterval(sync, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const searching = query.trim().length > 0;
   const showListings = query.trim().length >= 2;
   const places = useLocalPlaces(showListings);
@@ -29,32 +38,31 @@ export default function LocalDiscovery({ stories = [] }: { stories?: SearchStory
     const g = eventGuide(e);
     return matchesLocalQuery(query,[g.title,g.venue,g.performer,g.address,e.category,e.geo_label]);
   }).slice(0,4) : [];
-  const lakeEdition = city.id === "default";
+  const photo = townMastheadPhoto(city.id);
+  const season = now ? seasonalGuide(city.id, discoveryToday(city, now)) : undefined;
+  const greeting = now ? townGreeting(city.timezone, now) : "Welcome home";
 
   return (
     <section id="discover" aria-labelledby="discover-title" className="mx-auto max-w-[1500px] px-4 pb-3 sm:px-6 xl:px-8">
       <div className="overflow-hidden rounded-2xl border border-[#ded9cb] bg-[#fffdf8]">
-        <div className="px-4 pb-2 pt-4 sm:px-6 sm:pt-5">
-          <div className="flex items-start justify-between gap-3 sm:gap-6">
-            <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-1.5 text-xs font-medium text-[#5c685f] sm:text-sm">
+        <div className="px-4 pb-1 pt-4 sm:px-6 sm:pt-5">
+          <div className={photo ? "grid items-center gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] sm:gap-6" : "block"}>
+            <div className="min-w-0">
+              <p className="flex flex-wrap items-center gap-x-1.5 text-xs font-medium text-[#5c685f] sm:text-sm">
                 <MapPin aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />{city.city_name}
-                <span className="hidden sm:inline">· {townDateLabel(city.timezone)}</span>
+                {now && <span>· {townDateLabel(city.timezone, now)}</span>}
               </p>
-              <h1 id="discover-title" className="mt-2 font-display text-[29px] font-bold leading-[1.12] tracking-tight text-[#273e39] sm:text-5xl">
-                Around town.
+              <h1 id="discover-title" className="mt-2 font-display text-[27px] font-bold leading-[1.15] tracking-tight text-[#273e39] sm:text-[40px] xl:text-5xl">
+                {greeting}, {city.city_name}.
               </h1>
-              <p className="mt-2 text-sm leading-relaxed text-[#505a52] sm:max-w-lg sm:text-base">
-                What's happening, where to go, and the people who make this place home.
+              <p className="mt-2 max-w-lg text-sm leading-relaxed text-[#505a52] sm:text-base">
+                A little news, a little inspiration, and everything happening close to home.
               </p>
-              <p className="mt-2 text-xs text-[#5c685f] sm:hidden">{townDateLabel(city.timezone)}</p>
+              {season && <Link to={season.path} className="mt-2 inline-flex min-h-11 max-w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-sm font-semibold hover:underline" style={{color:season.accent,backgroundColor:season.surface}}>
+                {season.label}<ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0"/>
+              </Link>}
             </div>
-            {lakeEdition && (
-              <Link to="/guides/lake-geneva-shore-path" aria-label="Explore the Shore Path guide" className="group relative block h-[90px] w-[86px] shrink-0 overflow-hidden rounded-lg border border-[#ded9cb] sm:h-32 sm:w-56">
-                <img src={lakePhoto} alt="" width="1920" height="1080" className="h-full w-full object-cover object-[43%_55%]" />
-                <span className="absolute inset-x-0 bottom-0 bg-[#263d39]/90 px-2 py-1.5 text-center text-[10px] font-medium text-white sm:text-xs">Explore the lake</span>
-              </Link>
-            )}
+            {photo && <TownPhoto key={photo.id} photo={photo} masthead />}
           </div>
           <label className="mt-4 block">
             <span className="sr-only">Find local information</span>

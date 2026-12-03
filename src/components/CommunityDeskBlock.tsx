@@ -21,7 +21,7 @@ type Voice = {
   category: string;
   community_authors: { display_name: string } | null;
 };
-export default function CommunityDeskBlock() {
+export default function CommunityDeskBlock({ compact = false }: { compact?: boolean }) {
   const { id: cityId } = useCityConfig();
   const date = briefDate(cityId);
   const { data, isPending, isError, refetch } = useQuery({
@@ -50,6 +50,27 @@ export default function CommunityDeskBlock() {
   });
   const love=data?.love,voice=data?.voice;
   const placeholder=isPending?"Checking for community stories…":isError?"This section is temporarily unavailable.":"Be the first to share a note.";
+  if (compact) {
+    return <section aria-label="A note from our neighbors" className="mb-6 rounded-xl border border-[#ded9cb] bg-[#fffdf8] p-4 sm:p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div><p className="text-xs font-semibold text-[#9b5948]">A little local love</p><h2 className="mt-1 font-display text-xl font-bold text-[#273e39]">A note from our neighbors</h2></div>
+        <Heart className="h-5 w-5 text-[#9b5948]" aria-hidden="true"/>
+      </div>
+      {love ? <div className="border-l-2 border-[#bd8c77] pl-3">
+        {love.subject_name && <p className="font-display text-lg font-semibold text-[#273e39]">{love.subject_name}</p>}
+        <p className="mt-1 line-clamp-3 font-serif text-[15px] leading-relaxed text-[#505a52]">{love.body}</p>
+        <p className="mt-2 text-xs text-[#59655b]">— {love.submitter_name || "A neighbor"}</p>
+      </div> : voice ? <div>
+        <p className="font-display text-lg font-semibold text-[#273e39]">{voice.title}</p>
+        {voice.excerpt && <p className="mt-1 line-clamp-3 font-serif text-[15px] leading-relaxed text-[#505a52]">{voice.excerpt}</p>}
+        <p className="mt-2 text-xs text-[#59655b]">— {voice.community_authors?.display_name || "The Brief Editors"}</p>
+      </div> : <p className="text-sm leading-relaxed text-[#505a52]">{isPending ? "Checking for notes from our neighbors…" : isError ? "Community notes are temporarily unavailable." : "Thank a neighbor, celebrate a local place or share a good memory. Your story belongs here."}</p>}
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 border-t border-[#e3ded2] pt-1">
+        <Link to="/?section=explore#community" className="inline-flex min-h-11 items-center text-sm font-semibold text-[#405c4d] hover:underline">Read the community notebook →</Link>
+        <Link to="/submit?kind=local_love" className="inline-flex min-h-11 items-center text-sm font-semibold text-[#9b5948] hover:underline">Send a little local love</Link>
+      </div>
+    </section>;
+  }
   return (
     <section className="mb-6 overflow-hidden rounded-xl border border-[#ded9cb] bg-[#fffdf8]">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e3ded2] bg-[#f3efe5] px-4 py-3 sm:px-5">
@@ -79,10 +100,10 @@ export default function CommunityDeskBlock() {
                   {love.subject_name}
                 </p>
               )}
-              <p className="text-sm text-[#505a52] mt-1 leading-relaxed line-clamp-3">
+              <p className="font-serif text-[15px] text-[#505a52] mt-1 leading-relaxed line-clamp-3">
                 {love.body}
               </p>
-              <p className="text-[11px] text-slate-500 mt-2">
+              <p className="text-xs text-slate-600 mt-2">
                 — {love.submitter_name || "A neighbor"}
               </p>
             </>

@@ -574,7 +574,10 @@ const LakeGenevaV2 = () => {
               <TodaysBriefBlock stories={stories.slice(0, 12)} storiesLoading={storiesLoading} storiesFailed={!!storiesError} />
             )}
 
-            {viewMode === "all" && <TownDiscoveries onExplore={() => selectSection("explore")} />}
+            {viewMode === "all" && <>
+              <CommunityDeskBlock compact />
+              <TownDiscoveries onExplore={() => selectSection("explore")} />
+            </>}
 
             {/* AT-A-GLANCE: Quick-scan bullet list (V1 feature) */}
             {!storiesLoading && stories.length > 0 && (() => {
@@ -831,7 +834,6 @@ const LakeGenevaV2 = () => {
               <div className="border-t border-border mb-6" />
             )}
 
-            {viewMode === "all" && <button type="button" onClick={() => selectSection("explore")} className="mb-6 flex min-h-12 w-full items-center justify-between rounded-lg border border-[#ded9cb] bg-[#fffdf8] px-4 py-3 text-left text-sm font-semibold text-[#405c4d] hover:bg-[#e9eee6]">Read the community notebook <span aria-hidden="true">→</span></button>}
 
             {/* Sponsor Section */}
             {cityId === 'default' && sponsor && viewMode === 'all' && (
