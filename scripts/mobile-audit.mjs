@@ -291,7 +291,9 @@ async function main() {
           const third='33333333-3333-4333-8333-333333333333'
           const record={id,title:'Live Music: Test Acoustic Trio',event_date:today,event_time:'18:00:00',performer:'Test Acoustic Trio',category:'events',summary:'Wrong venue from generated text',content:'',original_url:'https://organizer.example.test/concert',geo_tier:1,geo_label:'Lake Geneva',metadata:{venue:'Test Lakefront Hall',address:'1 Example Street',original_event_date:today},source:{name:'Test organizer'}}
           let removed=false
-          const fixture=[record,{...record,id:second,title:'Community Art Evening',performer:null,category:'arts',event_time:'19:00:00'},{...record,id:third,title:'Live Music: Another Venue',performer:null,metadata:{venue:'Other Hall',original_event_date:today}}]
+          const fishDate=new Date(today+'T12:00:00Z');fishDate.setUTCDate(fishDate.getUTCDate()+2);const fishDay=fishDate.toISOString().slice(0,10)
+          const fish={...record,id:'44444444-4444-4444-8444-444444444444',title:'Fish Fry - Test Listing',performer:null,category:'dining',event_date:fishDay,event_time:null,metadata:{venue:'Test Lakefront Hall',original_event_date:fishDay}}
+          const fixture=[record,{...record,id:second,title:'Community Art Evening',performer:null,category:'arts',event_time:'19:00:00'},{...record,id:third,title:'Live Music: Another Venue',performer:null,metadata:{venue:'Other Hall',original_event_date:today}},fish]
           await page.route('**/rest/v1/content_queue**',async route=>{
             const req=route.request(),url=new URL(req.url())
             const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,OPTIONS','content-type':'application/json'}
@@ -365,17 +367,34 @@ async function main() {
           stage='live panel'
           await townNav.getByRole('button',{name:'Live',exact:true}).click()
           await page.locator('#town-live').waitFor({state:'visible'})
+          await page.locator('#town-live').getByRole('region',{name:"On today's calendar"}).getByRole('link',{name:/Community Art Evening/}).waitFor()
           if(await page.locator('#latest').isVisible())throw Error('Latest was not hidden on mobile')
           stage='later panel'
           await townNav.getByRole('button',{name:'Later',exact:true}).click()
           await page.locator('#town-later').waitFor({state:'visible'})
           await page.locator('#town-later').getByRole('link',{name:/This weekend/}).waitFor()
+          stage='weekend planner'
+          const planner=page.getByRole('region',{name:'Weekend planner'})
+          await planner.getByRole('button',{name:'Today',exact:true}).click()
+          await planner.getByRole('link',{name:/Community Art Evening/}).waitFor()
+          await planner.getByRole('button',{name:'7 days',exact:true}).click()
+          await planner.getByRole('link',{name:/Fish Fry - Test Listing/}).waitFor()
           stage='explore panel'
           await townNav.getByRole('button',{name:'Explore',exact:true}).click()
           const explore=page.locator('#town-explore')
           await explore.waitFor({state:'visible'})
           await explore.getByRole('heading',{name:'The community notebook',exact:true}).waitFor()
           await explore.getByRole('region',{name:'Daily local discoveries'}).waitFor()
+          stage='passport persistence'
+          const passport=explore.getByRole('region',{name:'Your local passport'})
+          await passport.getByRole('button',{name:'Mark complete: Walk a stretch of the Shore Path',exact:true}).click()
+          await passport.getByRole('button',{name:'Unmark: Walk a stretch of the Shore Path',exact:true}).waitFor()
+          await page.reload({waitUntil:'domcontentloaded'})
+          await passport.getByRole('button',{name:'Unmark: Walk a stretch of the Shore Path',exact:true}).waitFor()
+          await passport.getByRole('button',{name:'Unmark: Walk a stretch of the Shore Path',exact:true}).click()
+          await explore.getByRole('region',{name:'Local photographs and then and now'}).waitFor()
+          await explore.getByRole('region',{name:'Local photographs and then and now'}).getByText(/Then & Now · Yerkes Observatory/).click()
+          await explore.getByText('Yerkes Observatory · September 22, 2023',{exact:true}).waitFor()
           const discoveryOrder=await explore.evaluate(el=>el.querySelector('[aria-label="Daily local discoveries"]').getBoundingClientRect().top < el.querySelector('[aria-label="Browse local categories"]').getBoundingClientRect().top)
           if(!discoveryOrder)throw Error('Categories appear before discoveries')
           const layout=await page.evaluate('('+AUDIT_FN+')()')
@@ -385,12 +404,38 @@ async function main() {
           await page.locator('#latest').waitFor({state:'visible'})
           await page.getByRole('region',{name:'Daily local discoveries'}).waitFor()
           await page.getByRole('region',{name:'A note from our neighbors'}).waitFor()
+          const agenda=page.getByRole('region',{name:'Make a little plan'})
+          await agenda.getByRole('link',{name:/Community Art Evening/}).waitFor()
+          const order=await page.evaluate(()=>document.querySelector('[data-resident-news]').getBoundingClientRect().top < document.querySelector('[aria-label="Daily local discoveries"]').getBoundingClientRect().top)
+          if(!order)throw Error('Local news buried below long discovery block')
           stage='event listing search'
           await search.fill('Community Art Evening')
           await discover.getByRole('link',{name:/Community Art Evening/}).first().waitFor({state:'visible'})
+          stage='search examples'
+          const examples=discover.getByRole('group',{name:'Try a local search'})
+          await examples.getByRole('button',{name:'Fish fry',exact:true}).waitFor()
+          await examples.getByRole('button',{name:'Weekend',exact:true}).click()
+          if(await search.inputValue()!=='weekend')throw Error('Example did not fill the search')
+          await discover.getByRole('link',{name:/This weekend Make a plan/}).waitFor()
+          if(!await discover.locator('a[href*="when=weekend"]').count())throw Error('Weekend search did not use date filter')
+          await examples.getByRole('button',{name:'Live music',exact:true}).click()
+          await discover.getByRole('link',{name:/Live Music: Another Venue/}).first().waitFor()
+          await search.fill('live music at Other Hall')
+          await discover.getByRole('link',{name:/Live Music: Another Venue/}).first().waitFor()
+          if(!await discover.locator('a[href*="category=music"][href*="q=other"]').count())throw Error('Natural music search lost the venue filter')
+          await search.fill('Community Art Evenng')
+          await discover.getByRole('link',{name:/Community Art Evening/}).first().waitFor()
+          await examples.getByRole('button',{name:'Fish fry',exact:true}).click()
+          if(await search.inputValue()!=='fish fry')throw Error('Fish fry shortcut did not populate query')
           stage='topic search'
+          await discover.getByRole('link',{name:/^Fish fry Find the Friday fish fry guide/i}).waitFor()
+          await discover.getByRole('link',{name:/Fish Fry - Test Listing/}).first().waitFor()
+          await discover.getByRole('button',{name:'Search',exact:true}).click()
+          await discover.getByRole('link',{name:/View all 1 matching events/}).click()
+          await page.getByRole('heading',{name:'Fish Fry - Test Listing',exact:true}).waitFor()
+          await page.goBack({waitUntil:'domcontentloaded'})
+          await search.waitFor()
           await search.fill('fish fry')
-          await discover.getByRole('link',{name:/^Fish fry/}).waitFor()
           await discover.getByRole('button',{name:'Clear local search'}).click()
           await search.waitFor()
           stage='directory search handoff'
@@ -400,7 +445,80 @@ async function main() {
           await directorySearch.waitFor()
           await page.waitForFunction(()=>new URLSearchParams(location.search).get('q')==='Test Bakery')
           if(await directorySearch.inputValue()!=='Test Bakery')throw Error('Directory did not preserve homepage search')
-          console.log('['+vp.name+'] town tabs, local discoveries, topic search and directory handoff: passed')
+          stage='dining finder'
+          await page.route('**/rest/v1/business_profiles**',async route=>{
+            const req=route.request(),cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,OPTIONS','content-type':'application/json'}
+            if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
+            const rows=[{id:'55555555-5555-4555-8555-555555555555',name:'Test Lakeside Cafe',category:'dining',address:'1 Example Street',description:'Cafe',status:'active'},{id:'66666666-6666-4666-8666-666666666666',name:'Test Repair',category:'service',address:'2 Example Street',status:'active'}].filter(row=>{const id=new URL(req.url()).searchParams.get('id');return !id||id==='eq.'+row.id})
+            return route.fulfill({status:200,headers:cors,body:JSON.stringify(req.headers()['accept']?.includes('object+json')?null:rows)})
+          })
+          await page.goto(base+'/eats',{waitUntil:'domcontentloaded'})
+          const finder=page.getByRole('region',{name:'Find somewhere to eat'})
+          await finder.getByRole('link',{name:/Test Lakeside Cafe/}).waitFor()
+          if(await finder.getByText('Test Repair',{exact:true}).count())throw Error('Non-dining listing in dining finder')
+          stage='shareable dining listing'
+          await finder.getByRole('link',{name:/Test Lakeside Cafe/}).click()
+          await page.getByRole('heading',{name:'Test Lakeside Cafe',exact:true}).waitFor()
+          if(!page.url().includes('place=55555555-5555-4555-8555-555555555555'))throw Error('Place link did not preserve exact record')
+          if(await page.getByRole('heading',{name:'Test Repair',exact:true}).count())throw Error('Unrelated business on focused listing')
+          await page.getByRole('button',{name:'Share this place: Test Lakeside Cafe',exact:true}).waitFor()
+          stage='favorite persistence'
+          await page.getByRole('button',{name:'Save favorite: Test Lakeside Cafe',exact:true}).click()
+          await page.getByRole('button',{name:'Remove favorite: Test Lakeside Cafe',exact:true}).waitFor()
+          await page.reload({waitUntil:'domcontentloaded'})
+          await page.getByRole('button',{name:'Remove favorite: Test Lakeside Cafe',exact:true}).waitFor()
+          await page.getByRole('button',{name:'Remove favorite: Test Lakeside Cafe',exact:true}).click()
+          await page.goBack({waitUntil:'domcontentloaded'})
+          await finder.getByRole('searchbox',{name:'Search places to eat'}).fill('no match')
+          await finder.getByText(/No matching dining places/).waitFor()
+          stage='fish fry guide'
+          await page.goto(base+'/eats/fish-fry',{waitUntil:'domcontentloaded'})
+          await page.getByRole('region',{name:'Upcoming fish fry events'}).getByRole('link',{name:/Fish Fry - Test Listing/}).waitFor()
+          stage='shareable neighbor note'
+          await page.route('**/rest/v1/community_submissions**',async route=>{
+            const req=route.request(),cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,OPTIONS','content-type':'application/json'}
+            if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
+            const rows=[{id:'77777777-7777-4777-8777-777777777777',subject_name:'A lovely local note',body:'Thank you to the neighbors.',category:'people',submitter_name:'The Brief Editors',created_at:new Date().toISOString()}].filter(row=>{const id=new URL(req.url()).searchParams.get('id');return !id||id==='eq.'+row.id})
+            return route.fulfill({status:200,headers:cors,body:JSON.stringify(rows)})
+          })
+          await page.goto(base+'/community/local-love?note=77777777-7777-4777-8777-777777777777',{waitUntil:'domcontentloaded'})
+          await page.getByRole('button',{name:'Share this note: A lovely local note',exact:true}).waitFor()
+          await page.goto(base+'/community/local-love?note=88888888-8888-4888-8888-888888888888',{waitUntil:'domcontentloaded'})
+          await page.getByText('This note is unavailable or no longer published.',{exact:true}).waitFor()
+          stage='public bulletin board'
+          let boardRead=false
+          await page.route('**/rest/v1/community_posts**',async route=>{
+            const req=route.request(),u=new URL(req.url()),cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,OPTIONS','content-type':'application/json'}
+            if(u.searchParams.get('slug')!=='like.notice-%')return route.continue()
+            if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
+            if(req.method()!=='GET')return route.abort()
+            if(u.searchParams.get('status')!=='eq.published'||u.searchParams.get('city_id')!=='eq.default'||u.searchParams.get('category')!=='eq.neighbor_notes')throw Error('Board query not restricted to public notices in this city')
+            boardRead=true
+            const row={id:'99999999-9999-4999-8999-999999999999',slug:'notice-fundraiser-99999999-9999-4999-8999-999999999999',title:'Test neighborhood fundraiser',body_md:'Join the community gathering at a public venue.',published_at:new Date(Date.now()-3600000).toISOString()}
+            return route.fulfill({status:200,headers:cors,body:JSON.stringify([row,{...row,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',slug:'notice-garage-sale-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',title:'Expired test notice',published_at:new Date(Date.now()-16*86400000).toISOString()},{...row,id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',slug:'ordinary-post',title:'Unrelated test post'}])})
+          })
+          await page.goto(base+'/?section=explore#neighborhood-board',{waitUntil:'domcontentloaded'})
+          const board=page.getByRole('region',{name:'Neighborhood bulletin board'})
+          await board.getByRole('heading',{name:'Test neighborhood fundraiser',exact:true}).waitFor()
+          if(!boardRead)throw Error('Board query fixture was not used')
+          if(await board.getByText('Expired test notice',{exact:true}).count()||await board.getByText('Unrelated test post',{exact:true}).count())throw Error('Expired or unrelated content displayed')
+          await board.getByRole('combobox',{name:'Browse notices'}).selectOption('garage-sale')
+          await board.getByText(/No current garage sales listed/).waitFor()
+          stage='private notice submission'
+          let sentNotice=null
+          await page.route('**/functions/v1/submit-community**',async route=>{
+            const req=route.request(),cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'POST,OPTIONS','content-type':'application/json'}
+            if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
+            sentNotice=req.postDataJSON()
+            return route.fulfill({status:200,headers:cors,body:'{"success":true}'})
+          })
+          await board.getByRole('link',{name:'Share a neighborhood notice',exact:true}).click()
+          await page.getByRole('combobox',{name:'Notice type'}).selectOption('fundraiser')
+          await page.locator('#tip-body').fill('A fictional fixture for a public neighborhood fundraiser.')
+          await page.getByRole('button',{name:'Send notice for review',exact:true}).click()
+          await page.getByText('Notice request received for editorial review.',{exact:true}).waitFor()
+          if(sentNotice?.kind!=='tip'||!sentNotice?.body?.startsWith('Neighborhood board · fundraiser\n'))throw Error('Notice did not enter the private tip workflow')
+          console.log('['+vp.name+'] resident flow, public sharing, personal favorites, passport, weekend, photos and private notice intake: passed')
         } catch(e) {
           console.log('['+vp.name+'] ERROR town discovery ('+stage+'): '+e.message.slice(0,1200))
           failures.push({vp:vp.name,route:'town-discovery',error:e.message})

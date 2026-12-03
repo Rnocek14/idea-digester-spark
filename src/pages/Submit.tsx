@@ -12,6 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Heart, CalendarPlus, Mail } from "lucide-react";
 import { PageMeta } from "@/components/PageMeta";
+import {NOTICE_TYPES,noticeRequest} from "@/lib/neighborhoodNotices";
 
 type Kind = "event" | "local_love" | "tip";
 
@@ -231,7 +232,8 @@ function LocalLoveForm({
   );
 }
 
-function TipForm({ business = false }: { business?: boolean }) {
+function TipForm({ business = false, notice = false, photo = false }: { business?: boolean; notice?:boolean; photo?:boolean }) {
+  const [noticeKind,setNoticeKind]=useState<string>("announcement");
   const [v, setV] = useState<Record<string, string>>({});
   const [hp, setHp] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -248,11 +250,11 @@ function TipForm({ business = false }: { business?: boolean }) {
       await submit({
         kind: "tip",
         honeypot: hp,
-        body: business ? "Business update: " + v["body"] : v["body"],
+        body: notice ? noticeRequest(noticeKind,v["body"]) : photo ? "Local photo suggestion: "+v["body"] : business ? "Business update: " + v["body"] : v["body"],
         submitter_name: v["submitter_name"] || undefined,
         submitter_email: v["submitter_email"] || undefined,
       });
-      toast.success("Got it. Thanks for the tip.");
+      toast.success(notice?"Notice request received for editorial review.":photo?"Photo suggestion received for rights review.":"Got it. Thanks for the tip.");
       setV({});
     } catch (err: any) {
       toast.error(err?.message || "Could not submit. Try again.");
@@ -265,22 +267,24 @@ function TipForm({ business = false }: { business?: boolean }) {
     <form onSubmit={onSubmit} className="space-y-3">
       <HoneyPot value={hp} onChange={setHp} />
       <div>
-        <Label htmlFor="tip-body">{business ? "What’s new at your business?" : "What should we look into?"}</Label>
+        {notice&&<label className="mb-3 block text-sm font-medium">Notice type<select aria-label="Notice type" value={noticeKind} onChange={e=>setNoticeKind(e.target.value)} className="mt-1 min-h-11 w-full rounded border px-3">{NOTICE_TYPES.map(t=><option key={t.key} value={t.key}>{t.label}</option>)}</select></label>}
+        <Label htmlFor="tip-body">{notice?"What should neighbors know?":photo?"Tell us about the photograph":business ? "What’s new at your business?" : "What should we look into?"}</Label>
         <Textarea
           id="tip-body"
           rows={5}
+          maxLength={notice||photo||business?1850:2000}
           value={v["body"] || ""}
           onChange={(e) => set("body", e.target.value)}
-          placeholder={business ? "Business name, what’s new, date, location and a website or source link." : "A story idea, a memory, a heads-up. Links welcome."}
+          placeholder={notice?"Description, relevant dates and a public organizer or source link. No private addresses or urgent reports.":photo?"Location, date, photographer, photo link and permission to share.":business ? "Business name, what’s new, date, location and a website or source link." : "A story idea, a memory, a heads-up. Links welcome."}
           required
         />
       </div>
       <SharedFields values={v} set={set} />
       <p className="text-xs text-slate-500">
-        Tips stay private. If we use yours in a story, we'll reach out first.
+        {notice?"Your request stays private until an editor writes a separate public notice. Not for emergencies.":photo?"This is a suggestion, not an upload. We check permission before using images.":"Tips stay private. If we use yours in a story, we’ll reach out first."}
       </p>
       <Button type="submit" disabled={submitting} className="w-full sm:w-auto">
-        {submitting ? "Sending…" : "Send tip"}
+        {submitting ? "Sending…" : notice?"Send notice for review":photo?"Send photo suggestion":"Send tip"}
       </Button>
     </form>
   );
@@ -290,6 +294,8 @@ export default function Submit() {
   const city = useCityConfig();
   const [params] = useSearchParams();
   const business = params.get("topic") === "business";
+  const notice=city.id==="default"&&params.get("topic")==="notice";
+  const photo=city.id==="default"&&params.get("topic")==="photo";
   const initialKind = (params.get("kind") as Kind) || "event";
   const [tab, setTab] = useState<Kind>(
     initialKind === "local_love" || initialKind === "tip" || initialKind === "event"
@@ -342,7 +348,7 @@ export default function Submit() {
                 initialBodyPrefix={shorePathContext?.prefix}
               />
             </TabsContent>
-            <TabsContent value="tip"><TipForm key={business ? "business" : "tip"} business={business} /></TabsContent>
+            <TabsContent value="tip"><TipForm key={notice?"notice":photo?"photo":business?"business":"tip"} business={business} notice={notice} photo={photo} /></TabsContent>
           </div>
         </Tabs>
 

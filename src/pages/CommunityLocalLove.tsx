@@ -1,7 +1,9 @@
 import { useCityConfig } from "@/hooks/useCityConfig";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@/lib/router-compat";
-import { PublicHeader } from "@/components/PublicHeader";
+import { Link,useSearchParams } from "@/lib/router-compat";
+import PageShell from "@/components/PageShell";
+import { publicRecordId } from "@/lib/localSharing";
+import ShareLocalRecord from "@/components/ShareLocalRecord";
 import { supabase } from "@/integrations/supabase/client";
 import { Heart } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,10 +29,13 @@ const FILTERS = [
 
 export default function CommunityLocalLove() {
   const [filter, setFilter] = useState<string>("all");
-  const { id: cityId } = useCityConfig();
+  const city=useCityConfig(),cityId=city.id;
+  const [params]=useSearchParams();
+  const noteParam=params.get("note"),noteId=publicRecordId(noteParam),focused=noteParam!==null;
 
   const { data = [], isLoading, isError, refetch } = useQuery({
-    queryKey: ["local-love", cityId, filter],
+    queryKey: ["local-love", cityId, filter,focused,noteId],
+    enabled: !focused || !!noteId,
     queryFn: async () => {
       let q = supabase
         .from("community_submissions")
@@ -40,7 +45,8 @@ export default function CommunityLocalLove() {
         .in("status", ["approved", "published"])
         .order("created_at", { ascending: false })
         .limit(120);
-      if (filter !== "all") q = q.eq("category", filter);
+      if(noteId)q=q.eq("id",noteId);
+      else if (filter !== "all") q = q.eq("category", filter);
       const { data, error } = await q;
       if (error) throw error;
       return (data || []) as Entry[];
@@ -48,14 +54,14 @@ export default function CommunityLocalLove() {
   });
 
   return (
-    <div className="min-h-screen bg-stone-50">
+    <PageShell>
       <PageMeta
-        title="Local Love — Neighborly Shout-outs | Lake Geneva Brief"
-        description="Short shout-outs from Lake Geneva neighbors — the people, places, and small moments locals want to thank. Reviewed by The Brief editors."
-        path="/community/local-love"
+        title={"Local Love — Neighborly Shout-outs | "+city.site_name}
+        description={"Short shout-outs from "+city.city_name+" neighbors — the people, places, and small moments locals want to thank. Reviewed by The Brief editors."}
+        path="/community/local-love" noindex={focused}
       />
-      <PublicHeader />
-      <main className="mx-auto max-w-4xl px-4 sm:px-6 py-8">
+      <div className="mx-auto max-w-4xl">
+        {focused&&<Link to="/community/local-love" className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold text-brief-accent hover:underline">← All neighbor notes</Link>}
         <header className="mb-6 flex items-start justify-between gap-4 flex-wrap">
           <div>
             <h1 className="font-display text-3xl text-slate-900 tracking-tight flex items-center gap-2">
@@ -72,12 +78,12 @@ export default function CommunityLocalLove() {
           </Link>
         </header>
 
-        <div className="flex gap-2 mb-5 flex-wrap">
+        {!focused&&<div className="flex gap-2 mb-5 flex-wrap">
           {FILTERS.map((f) => (
             <button
               key={f.value}
-              onClick={() => setFilter(f.value)}
-              className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
+              type="button" aria-pressed={filter===f.value} onClick={() => setFilter(f.value)}
+              className={`min-h-11 px-3 py-1.5 rounded-full text-sm border transition-colors ${
                 filter === f.value
                   ? "bg-slate-900 text-white border-slate-900"
                   : "bg-white text-slate-700 border-slate-300 hover:border-slate-400"
@@ -86,7 +92,7 @@ export default function CommunityLocalLove() {
               {f.label}
             </button>
           ))}
-        </div>
+        </div>}
 
         {isLoading ? (
           <p className="text-slate-500 text-sm">Loading…</p>
@@ -95,17 +101,17 @@ export default function CommunityLocalLove() {
             <p className="text-slate-700">We couldn't load these stories right now.</p>
             <button type="button" className="mt-2 min-h-10 text-sm underline" onClick={()=>void refetch()}>Try again</button>
           </div>
-        ) : data.length === 0 ? (
+        ) : data.filter(e=>!focused||e.id===noteId).length === 0 ? (
           <div className="rounded-md border border-slate-200 bg-white p-8 text-center">
-            <p className="text-slate-700">Nothing here yet.</p>
-            <p className="text-slate-500 text-sm mt-1">Be the first to thank a neighbor.</p>
+            <p className="text-slate-700">{focused?"This note is unavailable or no longer published.":"Nothing here yet."}</p>
+            <p className="text-slate-500 text-sm mt-1">{focused?"Read more approved notes or share something of your own.":"Be the first to thank a neighbor."}</p>
             <Link to="/submit?kind=local_love" className="inline-block mt-4">
               <Button className="bg-rose-600 hover:bg-rose-700">Send some love</Button>
             </Link>
           </div>
         ) : (
-          <div className="grid sm:grid-cols-2 gap-3">
-            {data.map((e) => (
+          <div className={focused?"mx-auto max-w-xl":"grid sm:grid-cols-2 gap-3"}>
+            {data.filter(e=>!focused||e.id===noteId).map((e) => (
               <article
                 key={e.id}
                 className="rounded-md border border-slate-200 bg-white p-4 shadow-xs"
@@ -123,11 +129,12 @@ export default function CommunityLocalLove() {
                   — {e.submitter_name || "A neighbor"}
                   {e.submitter_town ? `, ${e.submitter_town}` : ""}
                 </p>
+                <div className="mt-3"><ShareLocalRecord kind="note" id={e.id} title={e.subject_name||"A little local love"}/></div>
               </article>
             ))}
           </div>
         )}
-      </main>
-    </div>
+      </div>
+    </PageShell>
   );
 }

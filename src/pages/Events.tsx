@@ -8,7 +8,7 @@ import {useSavedPlans} from "@/hooks/useSavedPlans";
 import SavePlanButton from "@/components/SavePlanButton";
 import {eventGuide,eventPath,venueKey} from "@/lib/eventGuide";
 import {formatFullDate,type EventRow} from "@/lib/eventUtils";
-import {DATE_FILTERS,TOPIC_FILTERS,readDiscoveryFilters,matchesDiscovery} from "@/lib/discoveryFilters";
+import {DATE_FILTERS,TOPIC_FILTERS,readDiscoveryFilters,matchesDiscovery,eventSearchScore} from "@/lib/discoveryFilters";
 import {InlineSubscribeCTA} from "@/components/InlineSubscribeCTA";
 
 function EventCard({event,cityId,showDate=false}:{event:EventRow;cityId:string;showDate?:boolean}){
@@ -36,8 +36,8 @@ export default function Events(){
  const groups=useMemo(()=>{
   const map=new Map<string,EventRow[]>();
   for(const e of filtered){const date=e.event_date!;const items=map.get(date)||[];items.push(e);map.set(date,items);}
-  return [...map.entries()];
- },[filtered]);
+  return [...map.entries()].map(([date,items])=>[date,filters.q.trim()?[...items].sort((a,b)=>eventSearchScore(b,filters.q)-eventSearchScore(a,filters.q)):items] as [string,EventRow[]]);
+ },[filtered,filters.q]);
  const selectedVenue=filters.venue?events.find(e=>venueKey(e)===filters.venue):undefined;
  const venue=selectedVenue?eventGuide(selectedVenue).venue:"";
  const venueRows=filters.venue?events.filter(e=>venueKey(e)===filters.venue):[];

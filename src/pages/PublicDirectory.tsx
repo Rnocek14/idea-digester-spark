@@ -3,7 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Link, useNavigate, useSearchParams } from "@/lib/router-compat";
 import { useCityConfig } from "@/hooks/useCityConfig";
-import { matchesLocalQuery } from "@/lib/localDiscovery";
+import { placeSearchScore } from "@/lib/localSearchRanking";
+import { isDiningPlace } from "@/lib/residentFlow";
+import { publicRecordId } from "@/lib/localSharing";
+import ShareLocalRecord from "@/components/ShareLocalRecord";
+import FavoritePlaceButton from "@/components/FavoritePlaceButton";
 import { Search } from "lucide-react";
 import PageShell from "@/components/PageShell";
 import { PageMeta } from "@/components/PageMeta";
@@ -30,19 +34,23 @@ type BusinessWithSponsor = Business & {
 const PublicDirectory = () => {
   const navigate = useNavigate();
   const city = useCityConfig();
-  const [params] = useSearchParams();
-  const incomingQuery = (params.get("q") || "").slice(0, 100);
+  const [params,setParams] = useSearchParams();
+  const placeParam=params.get("place");
+  const placeId=publicRecordId(placeParam);
+  const focused=placeParam!==null;
+  const incomingQuery = focused ? "" : (params.get("q") || "").slice(0, 100);
   const [query, setQuery] = useState(incomingQuery);
   useEffect(() => { setQuery(incomingQuery); }, [incomingQuery]);
-  useEffect(() => { setActiveCategory("all"); }, [city.id]);
-  const [activeCategory, setActiveCategory] = useState<string>("all");
+  const activeCategory = focused ? "all" : (params.get("category") || "all").slice(0,60);
+  const setActiveCategory = (category:string) => setParams(prev=>{const next=new URLSearchParams(prev);if(category==="all")next.delete("category");else next.set("category",category);return next;},{replace:true});
 
 
   // Fetch all active businesses
   const { data: businesses = [], isLoading, isError, refetch } = useQuery({
-    queryKey: ["public-directory", city.id],
+    queryKey: ["public-directory", city.id, focused, placeId],
+    enabled: !focused || !!placeId,
     queryFn: async () => {
-      const { data: businessData, error: businessError } = await supabase
+      let request = supabase
         .from("business_profiles")
         .select("id,name,category,description,logo_url,website,phone,address,status,is_featured")
         .eq("city_id", city.id)
@@ -50,6 +58,8 @@ const PublicDirectory = () => {
         .or("is_hidden.is.null,is_hidden.eq.false")
         .is("merged_into_id", null)
         .order("name");
+      if(placeId)request=request.eq("id",placeId);
+      const { data: businessData, error: businessError }=await request;
 
       if (businessError) throw businessError;
 
@@ -58,6 +68,7 @@ const PublicDirectory = () => {
       const { data: sponsorData } = await supabase
         .from("ad_placements")
         .select("business_id, id")
+        .eq("city_id",city.id)
         .eq("status", "active")
         .lte("start_date", today)
         .gte("end_date", today);
@@ -74,16 +85,18 @@ const PublicDirectory = () => {
   });
 
   // Get unique categories
-  const categories = Array.from(new Set(businesses.map((b) => b.category).filter(Boolean)));
+  const categories = Array.from(new Set(businesses.map((b) => b.category).filter(Boolean))).sort();
+  if(activeCategory==="dining"&&!categories.includes("dining"))categories.unshift("dining");
 
   // Filter businesses
   const filteredBusinesses = businesses.filter(b =>
-    (activeCategory === "all" || b.category === activeCategory) &&
-    matchesLocalQuery(query, [b.name, b.category, b.description, b.address])
+    (activeCategory === "all" || (activeCategory==="dining"?isDiningPlace(b):b.category === activeCategory)) &&
+    placeSearchScore(query,b)>=0
   );
 
   // Sort: sponsors first, then featured, then alphabetical
-  const sortedBusinesses = [...filteredBusinesses].sort((a, b) => {
+  const sortedBusinesses = [...filteredBusinesses].filter(b=>!focused || b.id===placeId).sort((a, b) => {
+    if(query.trim())return placeSearchScore(query,b)-placeSearchScore(query,a)||a.name.localeCompare(b.name);
     if (a.is_sponsor !== b.is_sponsor) return a.is_sponsor ? -1 : 1;
     if (a.is_featured !== b.is_featured) return a.is_featured ? -1 : 1;
     return a.name.localeCompare(b.name);
@@ -102,7 +115,7 @@ const PublicDirectory = () => {
         title={`${city.city_name} Business Directory – Local Shops & Services`}
         description={`Find independent shops, restaurants, and services in and around ${city.city_name}.`}
         path="/directory"
-        noindex={!!incomingQuery}
+        noindex={focused || !!incomingQuery || activeCategory !== "all"}
         keywords={[
           ...LG_CORE_KEYWORDS,
           ...LG_GEO_KEYWORDS,
@@ -122,32 +135,19 @@ const PublicDirectory = () => {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-                Find local businesses
+                {focused ? "A local place" : "Find local businesses"}
               </h1>
               <p className="mt-1 text-sm text-slate-600">
-                Explore shops, restaurants and services in {city.city_name}.
+                {focused ? "From our local directory. Check directly with the business for current information." : "Explore shops, restaurants and services in "+city.city_name+"."}
               </p>
-            </div>
-            <div className="flex gap-4 text-xs text-slate-500">
-              <div className="flex flex-col items-end">
-                <span className="font-semibold text-slate-900">
-                  {totalBusinesses || 0}
-                </span>
-                <span>business{totalBusinesses === 1 ? '' : 'es'}</span>
-              </div>
-              <div className="h-8 w-px bg-slate-200" />
-              <div className="flex flex-col items-end">
-                <span className="font-semibold text-slate-900">
-                  {sponsorCount || 0}
-                </span>
-                <span>sponsor{sponsorCount === 1 ? '' : 's'}</span>
-              </div>
             </div>
           </div>
         </header>
 
+        <Link to="/?section=explore#local-favorites" className="mb-2 inline-flex min-h-11 items-center text-sm font-semibold text-brief-accent hover:underline">My favorite places →</Link>
+        {focused && <Link to="/directory" className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold text-brief-accent hover:underline">← Browse all local places</Link>}
         {/* Filters */}
-        <section className="mb-6 space-y-4 rounded-lg border border-slate-200 bg-white p-4">
+        {!focused&&<section className="mb-6 space-y-4 rounded-lg border border-slate-200 bg-white p-4">
           <label className="block"><span className="sr-only">Search local businesses</span><span className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 focus-within:ring-2 focus-within:ring-slate-200"><Search className="h-5 w-5 shrink-0 text-slate-500" /><input type="search" aria-label="Search local businesses" maxLength={100} value={query} onChange={e => setQuery(e.target.value)} placeholder="Business name, category or location" className="min-h-12 min-w-0 flex-1 bg-transparent text-base outline-none" /></span></label>
           <div className="flex flex-wrap items-center justify-between gap-3">
             {/* Category pills */}
@@ -164,18 +164,18 @@ const PublicDirectory = () => {
                       : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-500 hover:text-blue-700'
                   }`}
                 >
-                  {cat === 'all' ? 'All businesses' : cat}
+                  {cat === "all" ? "All businesses" : cat === "dining" ? "Food & drink" : cat?.replace(/[_-]/g," ")}
                 </button>
               ))}
             </div>
 
             {/* Count */}
-            <p className="text-[11px] text-slate-500">
+            {!isLoading && !isError && <p className="text-xs text-slate-500">
               Showing {sortedBusinesses.length}{' '}
               {sortedBusinesses.length === 1 ? 'business' : 'businesses'}
-            </p>
+            </p>}
           </div>
-        </section>
+        </section>}
 
         {/* Loading / Empty */}
         {isLoading && (
@@ -187,15 +187,15 @@ const PublicDirectory = () => {
         {isError && <div role="status" className="rounded-lg border border-slate-200 bg-white p-5 text-sm text-slate-600">Could not load local businesses. <button type="button" className="min-h-11 font-semibold underline" onClick={() => void refetch()}>Try again</button></div>}
         {!isLoading && !isError && sortedBusinesses.length === 0 && (
           <div className="rounded-xs border border-dashed border-slate-200 bg-white/60 p-6 text-sm text-slate-500 shadow-xs">
-            <p>No matching businesses. Try a different search or clear your filters.</p>
-            <button type="button" className="mt-2 min-h-11 font-semibold text-blue-700 underline" onClick={() => { setQuery(""); setActiveCategory("all"); }}>Clear filters</button>
+            <p>{focused?"This listing is unavailable or no longer published in this edition.":"No matching businesses. Try a different search or clear your filters."}</p>
+            {focused?<Link to="/directory" className="mt-2 inline-flex min-h-11 items-center font-semibold text-brief-accent underline">Find another local place</Link>:<button type="button" className="mt-2 min-h-11 font-semibold text-blue-700 underline" onClick={() => { setQuery(""); setActiveCategory("all"); }}>Clear filters</button>}
             <p className="mt-2">Missing a local business? <Link to="/submit?kind=tip&topic=business" className="font-semibold text-blue-700 underline">Tell us about it.</Link></p>
           </div>
         )}
 
         {/* Business grid */}
         {!isLoading && !isError && sortedBusinesses.length > 0 && (
-          <section className="grid gap-4 md:grid-cols-2">
+          <section className={focused?"mx-auto max-w-xl":"grid gap-4 md:grid-cols-2"}>
             {sortedBusinesses.map((business) => {
               const isSponsor = !!business.is_sponsor;
               return (
@@ -266,6 +266,7 @@ const PublicDirectory = () => {
 
                     </div>
 
+                    <div className="flex flex-wrap gap-2"><FavoritePlaceButton cityId={city.id} id={business.id} name={business.name}/><ShareLocalRecord kind="place" id={business.id} title={business.name}/></div>
                     {business.website && (
                       <div>
                         <a

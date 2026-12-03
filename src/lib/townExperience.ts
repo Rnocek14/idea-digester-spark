@@ -9,7 +9,7 @@ export type TownSection = typeof TOWN_SECTIONS[number]["key"];
 export function resolveTownSection(section: string | null | undefined, hash = ""): TownSection {
   if (TOWN_SECTIONS.some(item => item.key === section)) return section as TownSection;
   const anchor = hash.replace(/^#/, "");
-  if (["know-the-lake", "community", "town-explore"].includes(anchor)) return "explore";
+  if (["know-the-lake", "community", "town-explore", "local-favorites", "local-passport", "town-photos", "neighborhood-board"].includes(anchor)) return "explore";
   if (anchor === "town-live") return "live";
   if (anchor === "town-later" || anchor === "later-mobile") return "later";
   return "latest";

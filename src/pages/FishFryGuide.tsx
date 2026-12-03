@@ -7,6 +7,11 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import PageShell from "@/components/PageShell";
+import ResidentAgenda from "@/components/ResidentAgenda";
+import { useCityConfig } from "@/hooks/useCityConfig";
+import { discoveryToday } from "@/hooks/useDiscoveryEvents";
+import { calendarWeekday } from "@/lib/briefEditorial";
+import { Link } from "@/lib/router-compat";
 import { PageMeta } from "@/components/PageMeta";
 import { LG_CORE_KEYWORDS, LG_GEO_KEYWORDS } from "@/lib/seoKeywords";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -133,8 +138,8 @@ const VerificationBadge = ({ status, method }: { status: string | null; method: 
 };
 
 const FishFryGuide = () => {
-  const today = new Date();
-  const isFriday = today.getDay() === 5;
+  const city=useCityConfig();
+  const isFriday = calendarWeekday(discoveryToday(city)) === 5;
   
   // Filters
   const [filters, setFilters] = useState<Filters>({
@@ -151,7 +156,8 @@ const FishFryGuide = () => {
 
   // Fetch fish fry deals with restaurant data
   const { data: deals, isLoading, error } = useQuery({
-    queryKey: ["fish-fry-deals"],
+    queryKey: ["fish-fry-deals",city.id],
+    enabled: city.id==="default",
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurant_deals")
@@ -253,7 +259,7 @@ const FishFryGuide = () => {
     <PageShell>
       <PageMeta
         title="Lake Geneva Fish Fry Guide – Friday Night Fish Frys"
-        description="The definitive Friday fish fry directory for Lake Geneva and Walworth County, with prices, hours, and what's on the menu."
+        description="Find scheduled fish fry events and restaurant listings around Lake Geneva. Confirm current menus and hours with the venue."
         path="/eats/fish-fry"
         keywords={[
           ...LG_CORE_KEYWORDS,
@@ -267,46 +273,20 @@ const FishFryGuide = () => {
           "cod fish fry",
         ]}
       />
-      {/* Hero Section */}
-      <div className="relative -mx-4 sm:-mx-6 lg:-mx-8 mb-8 overflow-hidden rounded-b-xs bg-gradient-to-br from-blue-900 via-blue-800 to-sky-900 px-6 py-12 text-white">
-        <div className="absolute inset-0 opacity-20">
-          <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgdmlld0JveD0iMCAwIDEwMCAxMDAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHBhdGggZD0iTTAgNTBjMjAtMTAgMzAtMjAgNTAtMjBzMzAgMTAgNTAgMjAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2Utb3BhY2l0eT0iMC4zIi8+PC9zdmc+')] bg-repeat"></div>
-        </div>
-        <div className="relative max-w-2xl">
-          <div className="flex items-center gap-2 mb-3">
-            <Fish className="h-5 w-5 text-sky-300" />
-            <span className="text-sm font-medium text-sky-300 uppercase tracking-wider">Lake Geneva Guide</span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-bold mb-3 flex items-center gap-3">
-            Friday Fish Fry 
-            {isFriday && (
-              <Badge className="bg-amber-500 text-white text-sm animate-pulse">
-                🐟 TODAY!
-              </Badge>
-            )}
-          </h1>
-          <p className="text-lg text-blue-100 mb-4">
-            The definitive guide to fish fry in the Lake Geneva area. Updated weekly.
-          </p>
-          <div className="flex flex-wrap items-center gap-4 text-sm text-blue-200">
-            <span className="flex items-center gap-1">
-              <Utensils className="h-4 w-4" />
-              {stats.total} spots
-            </span>
-            <span className="flex items-center gap-1">
-              <CheckCircle2 className="h-4 w-4" />
-              {stats.verified} verified
-            </span>
-            <span className="flex items-center gap-1">
-              <Star className="h-4 w-4" />
-              {stats.ayce} all-you-can-eat
-            </span>
-          </div>
-        </div>
-      </div>
+      <header className="mb-4 border-b border-[#ded9cb] pb-4">
+        <p className="text-xs font-medium text-brief-accent">{city.city_name} · Local dining</p>
+        <h1 className="mt-1 font-display text-3xl font-bold text-brief-ink sm:text-4xl">Friday Fish Fry</h1>
+        <p className="mt-2 text-sm leading-relaxed text-slate-600">A local tradition. Find dated events first, then browse restaurant listings and check current menus with the venue.</p>
+        <Link to="/eats" className="inline-flex min-h-11 items-center text-sm font-semibold text-brief-accent hover:underline">← All food &amp; drink</Link>
+      </header>
+      <ResidentAgenda mode="fish-fry"/>
+      {city.id==="default"&&<div className="mb-4 border-t border-[#ded9cb] pt-4">
+        <h2 className="font-display text-xl font-bold text-brief-ink">Restaurant listings</h2>
+        <p className="mt-1 text-sm text-slate-600">These listings may change. Check each confirmation date and call ahead if details are old or unconfirmed.</p>
+      </div>}
 
       {/* Filters & Sort */}
-      <div className="mb-6 space-y-4">
+      {city.id==="default"&&<><div className="mb-6 space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <Collapsible open={showFilters} onOpenChange={setShowFilters}>
             <CollapsibleTrigger asChild>
@@ -434,9 +414,9 @@ const FishFryGuide = () => {
             </SelectContent>
           </Select>
           
-          <span className="text-sm text-muted-foreground">
+          {!isLoading && !error && <span className="text-sm text-muted-foreground">
             {filteredDeals.length} result{filteredDeals.length !== 1 ? "s" : ""}
-          </span>
+          </span>}
         </div>
       </div>
 
@@ -615,6 +595,7 @@ const FishFryGuide = () => {
           Data updated automatically via website scraping. Last refresh: {format(new Date(), "MMM d, yyyy")}
         </p>
       </div>
+      </>}
     </PageShell>
   );
 };
