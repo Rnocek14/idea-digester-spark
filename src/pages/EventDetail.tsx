@@ -1,3 +1,4 @@
+import SavePlanButton from "@/components/SavePlanButton";
 import {useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {Link,useParams} from "@/lib/router-compat";
@@ -56,7 +57,7 @@ export default function EventDetail(){
  return <PageShell>
   <PageMeta title={g.title+" — "+city.site_name} description={g.lead} path={eventPath(event.id)} ogType="article" jsonLd={structured} noindex={!g.dateVerified||past||!g.source}/>
   <article className="mx-auto max-w-3xl px-2 sm:px-6 py-6">
-   <div className="flex flex-wrap items-center justify-between gap-2 mb-5"><Link to={g.music?"/nightlife":"/events"} className="inline-flex min-h-10 items-center gap-2 text-sm text-slate-600 hover:text-slate-900"><ArrowLeft className="h-4 w-4"/> {g.music?"Live music & nightlife":"All events"}</Link><Link to="/events" className="text-sm text-blue-700 underline">Full calendar</Link></div>
+   <div className="flex flex-wrap items-center justify-between gap-2 mb-5"><Link to="/events" className="inline-flex min-h-10 items-center gap-2 text-sm text-slate-600 hover:text-slate-900"><ArrowLeft className="h-4 w-4"/> What’s On</Link><Link to="/events?view=saved" className="text-sm text-blue-700 underline">My Plans</Link></div>
    <header className="pb-5 border-b border-slate-200">
     <p className="mb-2 flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-slate-500">{g.music?<Music2 className="h-4 w-4"/>:<CalendarDays className="h-4 w-4"/>} {g.music?"Live entertainment":"Around town"} · {city.site_name}</p>
     <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 leading-tight break-words">{g.title}</h1>
@@ -67,10 +68,11 @@ export default function EventDetail(){
     <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 text-sm">
      <div><dt className="flex items-center gap-1.5 text-xs text-slate-500"><CalendarDays className="h-4 w-4"/> Date</dt><dd className="mt-1 font-semibold">{g.date||g.recurring.map(d=>d[0]!.toUpperCase()+d.slice(1)).join(", ")||"Not listed"}</dd></div>
      <div><dt className="flex items-center gap-1.5 text-xs text-slate-500"><Clock className="h-4 w-4"/> Listed start</dt><dd className="mt-1 font-semibold">{g.time||"Time not supplied"}{timed?<span className="ml-1 font-normal text-xs text-slate-500">local time</span>:null}</dd></div>
-     <div><dt className="flex items-center gap-1.5 text-xs text-slate-500"><MapPin className="h-4 w-4"/> Venue</dt><dd className="mt-1 font-semibold break-words">{g.venue||"Venue not supplied"}</dd>{g.address&&<dd className="text-xs text-slate-600">{g.address}</dd>}</div>
+     <div><dt className="flex items-center gap-1.5 text-xs text-slate-500"><MapPin className="h-4 w-4"/> Venue</dt><dd className="mt-1 font-semibold break-words">{key&&g.venue?<Link to={venueCalendarPath(event)} className="text-blue-700 underline">{g.venue}</Link>:g.venue||"Venue not supplied"}</dd>{g.address&&<dd className="text-xs text-slate-600">{g.address}</dd>}</div>
      <div><dt className="text-xs text-slate-500">Admission</dt><dd className="mt-1 font-semibold">{g.price||"Check with organizer"}</dd></div>
     </dl>
     <div className="flex flex-wrap gap-2">
+     {!past&&<SavePlanButton cityId={city.id} event={event}/>}
      {dated&&!past&&<Button size="sm" className="min-h-11" onClick={()=>downloadIcs(event,city.timezone,url)}><CalendarDays className="h-4 w-4 mr-2"/>{timed?"Add to calendar":"Save date"}</Button>}
      <Button size="sm" variant="outline" className="min-h-11" onClick={()=>void share()}><Share2 className="h-4 w-4 mr-2"/>Share event</Button>
     </div>
@@ -83,7 +85,7 @@ export default function EventDetail(){
    </section>
    {g.venue&&<section className="my-6 border-t border-slate-200 pt-5 space-y-3">
     <p className="text-xs font-mono uppercase tracking-widest text-slate-500">Around this venue</p>
-    <h2 className="font-display text-xl font-semibold">{g.venue}</h2>
+    <h2 className="font-display text-xl font-semibold">{key?<Link to={venueCalendarPath(event)} className="hover:text-blue-700">{g.venue} →</Link>:g.venue}</h2>
     {g.address&&<p className="text-sm text-slate-600">{g.address}</p>}
     {sameVenue.length>0&&<ul className="divide-y divide-slate-100">{sameVenue.map(e=><li key={e.id}><Link to={eventPath(e.id)} className="block py-3 hover:text-blue-700"><span className="block text-sm font-medium">{e.title}</span><span className="text-xs text-slate-500">{formatFullDate(e.event_date!)}</span></Link></li>)}</ul>}
     {key&&<Link to={venueCalendarPath(event)} className="inline-flex min-h-10 items-center text-sm font-medium text-blue-700 hover:underline">Browse upcoming events at this venue →</Link>}

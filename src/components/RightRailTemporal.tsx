@@ -127,6 +127,7 @@ export default function RightRailTemporal({ fallback = null }: { fallback?: Reac
 
   return (
     <div className="space-y-5">
+      <Link to="/events" className="flex items-center justify-between min-h-11 rounded-md border border-slate-200 bg-stone-50 px-3 text-sm font-semibold text-slate-900 hover:bg-white">What’s On <span className="text-xs text-blue-700">Explore →</span></Link>
       {sections.map((s) => (
         <section key={s.key}>
           <div className="flex items-baseline justify-between mb-2 pb-1.5 border-b border-slate-200">

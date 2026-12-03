@@ -1,230 +1,95 @@
-import { addCalendarDays, weekendBounds } from "@/lib/briefEditorial";
-import { useDiscoveryEvents } from "@/hooks/useDiscoveryEvents";
-import { eventGuide, venueKey, isMusicListing, eventPath } from "@/lib/eventGuide";
-import { getSiteOrigin } from "@/lib/cityId";
-import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "@/lib/router-compat";
-import { CalendarDays, Download } from "lucide-react";
+import {useState,useMemo} from "react";
+import {Link,useSearchParams} from "@/lib/router-compat";
+import {Bookmark,CalendarDays,Search,Music2,Utensils,MapPin,ChevronRight} from "lucide-react";
 import PageShell from "@/components/PageShell";
-import { PageMeta } from "@/components/PageMeta";
-import { Button } from "@/components/ui/button";
-import {
-  EVENT_CATEGORIES,
-  categoryEmoji,
-  downloadIcs,
-  extractVenue,
-  formatEventTime,
-  formatFullDate,
-  friendlyDayLabel,
-  getShortTitle,
-  type EventRow,
-} from "@/lib/eventUtils";
+import {PageMeta} from "@/components/PageMeta";
+import {useDiscoveryEvents,useSavedDiscovery,useRecurringDiscovery} from "@/hooks/useDiscoveryEvents";
+import {useSavedPlans} from "@/hooks/useSavedPlans";
+import SavePlanButton from "@/components/SavePlanButton";
+import {eventGuide,eventPath,venueKey} from "@/lib/eventGuide";
+import {formatFullDate,type EventRow} from "@/lib/eventUtils";
+import {DATE_FILTERS,TOPIC_FILTERS,readDiscoveryFilters,matchesDiscovery} from "@/lib/discoveryFilters";
+import {InlineSubscribeCTA} from "@/components/InlineSubscribeCTA";
 
-type GeoFilter = "all" | "lake_geneva" | "walworth";
-
-export default function Events() {
-  const [category, setCategory] = useState<string>("all");
-  const [when,setWhen]=useState<"all"|"today"|"weekend"|"week">("all");
-  const [geo, setGeo] = useState<GeoFilter>("all");
-
-  const [params,setParams]=useSearchParams();
-  const venueFilter=(params.get("venue")||"").replace(/[^a-z0-9]/g,"").slice(0,120);
-  const {data:events=[],isLoading,isError,refetch,city,today:todayStr}=useDiscoveryEvents();
-  const selectedVenue=venueFilter?events.find(e=>venueKey(e)===venueFilter):undefined;
-  const venueName=selectedVenue?extractVenue(selectedVenue):"";
-  const clearVenue=()=>setParams(prev=>{const next=new URLSearchParams(prev);next.delete("venue");return next;});
-  const filtered = useMemo(() => {
-    const seen = new Set<string>();
-    return events.filter((e) => {
-      if (!e.event_date) return false;
-      const {friday,sunday}=weekendBounds(todayStr);
-      if(when==="today"&&e.event_date!==todayStr)return false;
-      if(when==="weekend"&&(e.event_date<friday||e.event_date>sunday))return false;
-      if(when==="week"&&e.event_date>addCalendarDays(todayStr,7))return false;
-      if (seen.has(e.id)) return false;
-      seen.add(e.id);
-      if (venueFilter && venueKey(e)!==venueFilter) return false;
-      if (category === "entertainment" && !isMusicListing(e) && !["entertainment","arts","art"].includes((e.category||"").toLowerCase())) return false;
-      if (category !== "all" && category!=="entertainment" && (e.category || "").toLowerCase() !== category) return false;
-      if (geo === "lake_geneva" && e.geo_tier !== 1) return false;
-      if (geo === "walworth" && e.geo_tier !== 2) return false;
-      return true;
-    });
-  }, [events, category, geo, when, todayStr,venueFilter]);
-
-  const grouped = useMemo(() => {
-    const map = new Map<string, EventRow[]>();
-    for (const e of filtered) {
-      const key = e.event_date as string;
-      if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(e);
-    }
-    return Array.from(map.entries()); // already sorted by query
-  }, [filtered]);
-
-  return (
-    <PageShell>
-      <PageMeta
-        title={city.city_name+" Events Calendar — What’s Coming Up"}
-        description={"Music, festivals, family, civic and community events around "+city.city_name+"."}
-        path="/events"
-      />
-
-      <div className="mx-auto max-w-5xl px-4 sm:px-6 py-6">
-        {/* Header */}
-        <header className="mb-6">
-          <div className="flex items-center gap-2 mb-1">
-            <CalendarDays className="h-5 w-5 text-primary" />
-            <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-slate-500">
-              {city.city_name} Events
-            </p>
-          </div>
-          <h1 className="font-display text-3xl sm:text-4xl tracking-tight text-slate-900">
-            What's coming up {city.id==="default"?"on the lake":"around town"}
-          </h1>
-          <p className="mt-2 text-sm text-slate-600 max-w-2xl">
-            Live music, festivals, food and community happenings — {city.id==="default"?"around Geneva Lake and Walworth County":"around "+city.city_name}.
-          </p>
-        </header>
-
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-y border-slate-200 py-3">
-          <div className="flex flex-wrap gap-2" role="group" aria-label="When">
-            {([{value:"all",label:"All dates"},{value:"today",label:"Today"},{value:"weekend",label:"This weekend"},{value:"week",label:"Next 7 days"}] as const).map(option=>(
-              <button key={option.value} type="button" aria-pressed={when===option.value} onClick={()=>setWhen(option.value)}
-                className={`min-h-10 rounded-md border px-3 text-sm ${when===option.value?"border-slate-900 bg-slate-900 text-white":"border-slate-200 bg-white text-slate-700 hover:border-slate-500"}`}>{option.label}</button>
-            ))}
-          </div>
-          <Link to="/submit?kind=event" className="text-sm font-medium text-blue-700 hover:underline">Add your event →</Link>
-        </div>
-        {venueFilter&&<div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-stone-50 p-3 text-sm"><span>Events at {venueName||"selected venue"}</span><button type="button" className="underline min-h-10" onClick={clearVenue}>Clear venue</button></div>}
-        {/* Filters */}
-        <div className="mb-6 space-y-3">
-          <div className="flex flex-wrap gap-1.5">
-            {EVENT_CATEGORIES.map((c) => (
-              <button
-                key={c.value}
-                type="button"
-                onClick={() => setCategory(c.value)}
-                className={`text-xs px-3 py-1.5 rounded-full border transition-colors min-h-[32px] ${
-                  category === c.value
-                    ? "bg-slate-900 text-white border-slate-900"
-                    : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"
-                }`}
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {([
-              { v: "all", l: "All locations" },
-              { v: "lake_geneva", l: "Lake Geneva" },
-              { v: "walworth", l: "Walworth County" },
-            ] as { v: GeoFilter; l: string }[]).map((g) => (
-              <button
-                key={g.v}
-                type="button"
-                onClick={() => setGeo(g.v)}
-                className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${
-                  geo === g.v
-                    ? "bg-blue-50 text-blue-700 border-blue-200"
-                    : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"
-                }`}
-              >
-                {g.l}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Body */}
-        {isLoading ? (
-          <div className="py-16 text-center text-slate-500 text-sm">Loading events…</div>
-        ) : isError ? (
-          <div role="status" className="py-12 text-center">
-            <p className="text-slate-900 font-medium">We couldn't load the calendar.</p>
-            <button type="button" onClick={() => void refetch()} className="mt-3 min-h-10 rounded-md border border-slate-300 px-4 text-sm">Try again</button>
-          </div>
-        ) : grouped.length === 0 ? (
-          <div className="py-16 text-center">
-            <p className="text-slate-900 font-medium">No events match those filters.</p>
-            <p className="text-slate-500 text-sm mt-1">
-              Try a different date, category or location.
-            </p>
-            <button type="button" className="mt-3 min-h-10 rounded-md border border-slate-300 px-4 text-sm" onClick={()=>{setWhen("all");setCategory("all");setGeo("all");clearVenue();}}>Clear filters</button>
-          </div>
-        ) : (
-          <div className="space-y-8">
-            {grouped.map(([date, items]) => (
-              <section key={date}>
-                <div className="sticky top-[120px] z-10 bg-stone-50/95 backdrop-blur-xs py-2 mb-2 border-b border-slate-200">
-                  <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-slate-500">
-                    {friendlyDayLabel(date)}
-                  </p>
-                  <h2 className="text-base font-semibold text-slate-900">
-                    {formatFullDate(date)}
-                  </h2>
-                </div>
-                <ul className="space-y-2">
-                  {items.map((e) => {
-                    const time = formatEventTime(e.event_time);
-                    const venue = extractVenue(e);
-                    const title = getShortTitle(e);
-                    const guide=eventGuide(e);
-                    return (
-                      <li
-                        key={e.id}
-                        className="rounded-md bg-white p-3 ring-1 ring-slate-200 hover:ring-slate-300 transition-shadow"
-                      >
-                        <div className="flex gap-3 items-start">
-                          <span className="text-lg shrink-0 leading-tight">
-                            {categoryEmoji(e.category)}
-                          </span>
-                          <div className="flex-1 min-w-0">
-                            <Link
-                              to={`/events/${e.id}`}
-                              className="block text-sm font-medium text-slate-900 hover:text-blue-700 leading-snug"
-                            >
-                              {title}
-                            </Link>
-                            <p className="mt-1 text-[12px] text-slate-600 flex items-center gap-1.5 flex-wrap">
-                              {time && (
-                                <span className="font-mono tabular-nums">{time}</span>
-                              )}
-                              {time && venue && <span className="opacity-40">·</span>}
-                              {venue && <span>{venue}</span>}
-                              {!time&&<span>Time not listed</span>}
-                              {e.geo_label && (
-                                <>
-                                  <span className="opacity-40">·</span>
-                                  <span className="text-slate-500">{e.geo_label}</span>
-                                </>
-                              )}
-                            </p>
-                            <p className="mt-1 text-xs text-slate-500">{guide.dateVerified?"Source date recorded":"Listed date · check organizer"}</p>
-                            <Link to={eventPath(e.id)} className="inline-flex items-center min-h-9 text-xs font-medium text-blue-700 hover:underline">Event details →</Link>
-                          </div>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="h-8 px-2 text-[11px] text-slate-600 hover:text-slate-900 shrink-0"
-                            onClick={() => downloadIcs(e,city.timezone,getSiteOrigin(city.site_domain)+eventPath(e.id))}
-                            aria-label="Add to calendar"
-                          >
-                            <Download className="h-3.5 w-3.5 mr-1" />
-                            Add
-                          </Button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
-          </div>
-        )}
-      </div>
-    </PageShell>
-  );
+function EventCard({event,cityId,showDate=false}:{event:EventRow;cityId:string;showDate?:boolean}){
+ const g=eventGuide(event);
+ return <li className="rounded-md border border-slate-200 bg-white flex items-start gap-3 p-3 sm:p-4">
+   <Link to={eventPath(event.id)} className="group min-h-11 min-w-0 flex-1">
+    <p className="text-xs font-medium text-slate-500">{[showDate?g.date:undefined,g.time||"Time not listed"].filter(Boolean).join(" · ")}</p>
+    <h3 className="mt-1 font-display text-lg leading-snug font-semibold text-slate-900 group-hover:text-blue-700 break-words">{g.title}</h3>
+    {g.venue&&<p className="mt-1 text-sm text-slate-600 flex items-start gap-1.5"><MapPin className="h-4 w-4 shrink-0 mt-0.5"/><span className="break-words">{g.venue}</span></p>}
+    {!g.dateVerified&&<p className="mt-1 text-xs text-slate-500">Listed date · check organizer</p>}
+    <span className="mt-1 inline-flex items-center text-xs font-medium text-blue-700">Event details <ChevronRight className="h-3 w-3"/></span>
+   </Link>
+   <SavePlanButton cityId={cityId} event={event} compact/>
+ </li>;
+}
+export default function Events(){
+ const [params,setParams]=useSearchParams(),[removeError,setRemoveError]=useState("");
+ const {city,today,data:events=[],isLoading,isError,refetch}=useDiscoveryEvents();
+ const {plans,remove}=useSavedPlans(city.id);
+ const saved=params.get("view")==="saved";
+ const savedQuery=useSavedDiscovery(city.id,saved?plans.map(p=>p.id):[]);
+ const recurring=useRecurringDiscovery();
+ const filters=readDiscoveryFilters(params);
+ const filtered=useMemo(()=>events.filter(e=>matchesDiscovery(e,filters,today)),[events,filters.when,filters.topic,filters.geo,filters.venue,filters.q,today]);
+ const groups=useMemo(()=>{
+  const map=new Map<string,EventRow[]>();
+  for(const e of filtered){const date=e.event_date!;const items=map.get(date)||[];items.push(e);map.set(date,items);}
+  return [...map.entries()];
+ },[filtered]);
+ const selectedVenue=filters.venue?events.find(e=>venueKey(e)===filters.venue):undefined;
+ const venue=selectedVenue?eventGuide(selectedVenue).venue:"";
+ function change(key:string,value:string){
+  setParams(prev=>{const next=new URLSearchParams(prev);if(value&&value!=="all")next.set(key,value);else next.delete(key);return next;},{replace:true});
+ }
+ function clear(){setParams(prev=>{const next=new URLSearchParams(prev);for(const key of ["when","category","geo","venue","q","view"])next.delete(key);return next;},{replace:true});}
+ const query=saved?savedQuery:{isLoading,isError,refetch};
+ return <PageShell>
+  <PageMeta title={city.city_name+" Events Calendar — What's On"} description={"Live music, dining, festivals and local events around "+city.city_name+"."} path="/events" noindex={saved||!!filters.q||!!filters.venue}/>
+  <div className="mx-auto max-w-5xl px-2 sm:px-6 py-5">
+   <header className="border-b border-slate-200 pb-5 mb-4">
+    <p className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-slate-500"><CalendarDays className="h-4 w-4"/>{city.id==="default"?"Around the lake":"Around "+city.city_name}</p>
+    <h1 className="mt-2 font-display text-4xl sm:text-5xl tracking-tight font-semibold text-slate-900">{saved?"My Plans":venue||"What's On"}</h1>
+    <p className="mt-2 text-sm leading-relaxed text-slate-600">{saved?"Keep everything you're thinking about doing in one place. Saved on this device.":venue?"Upcoming events listed for this venue.":"Find something to do, from live music and dinner to community events."}</p>
+   </header>
+   <div className="mb-4 grid grid-cols-2 gap-2 rounded-md bg-stone-100 p-1" role="group" aria-label="Discovery view">
+    <button type="button" aria-pressed={!saved} onClick={()=>change("view","")} className={"min-h-11 rounded px-3 text-sm font-semibold "+(!saved?"bg-white shadow-sm text-slate-900":"text-slate-600")}>Explore events</button>
+    <button type="button" aria-pressed={saved} onClick={()=>change("view","saved")} className={"min-h-11 rounded px-3 text-sm font-semibold flex justify-center items-center gap-1.5 "+(saved?"bg-white shadow-sm text-slate-900":"text-slate-600")}><Bookmark className="h-4 w-4"/>My Plans{plans.length?" ("+plans.length+")":""}</button>
+   </div>
+   {!saved&&<section aria-label="Find local events" className="mb-5 space-y-3">
+    <div className="flex flex-wrap gap-2" role="group" aria-label="When">{DATE_FILTERS.map(o=><button key={o.value} type="button" aria-pressed={filters.when===o.value} onClick={()=>change("when",o.value)} className={"min-h-11 rounded-md border px-3 text-sm "+(filters.when===o.value?"bg-slate-900 text-white border-slate-900":"bg-white border-slate-200 text-slate-700")}>{o.label}</button>)}</div>
+    <label className="block"><span className="sr-only">Search events, venues or performers</span><div className="flex items-center gap-2 border border-slate-200 rounded-md bg-white px-3"><Search className="h-4 w-4 shrink-0 text-slate-500"/><input type="search" maxLength={100} className="min-h-11 min-w-0 flex-1 text-base bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-slate-400 rounded" placeholder="Event, venue or performer" value={filters.q} onChange={e=>change("q",e.target.value)}/></div></label>
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Category">{TOPIC_FILTERS.map(o=><button key={o.value} type="button" aria-pressed={filters.topic===o.value} onClick={()=>change("category",o.value)} className={"min-h-11 rounded-full border px-3 text-xs font-medium "+(filters.topic===o.value?"bg-slate-900 border-slate-900 text-white":"bg-white border-slate-200 text-slate-700")}>{o.label}</button>)}</div>
+    <div className="flex flex-wrap items-center gap-3">
+     <label className="flex items-center gap-2 text-xs text-slate-600">Location <select aria-label="Location" value={filters.geo} onChange={e=>change("geo",e.target.value)} className="min-h-11 rounded border border-slate-200 bg-white px-2 text-sm"><option value="all">All locations</option><option value="local">{city.city_name}</option><option value="area">{city.id==="default"?"Walworth County":"Nearby area"}</option></select></label>
+     {filters.venue&&<button type="button" onClick={()=>change("venue","")} className="min-h-11 rounded border px-3 text-xs">Clear venue</button>}
+     <button type="button" onClick={clear} className="min-h-11 text-sm text-blue-700 underline">Clear filters</button>
+    </div>
+   </section>}
+   {saved&&!plans.length?<div className="rounded-md border border-dashed border-slate-300 p-8 text-center"><Bookmark className="mx-auto h-6 w-6 text-slate-500 mb-3"/><h2 className="font-display text-xl font-semibold">Nothing saved yet</h2><p className="mt-2 text-sm text-slate-600">Tap the bookmark next to any event to find it here later.</p><button type="button" onClick={()=>change("view","")} className="mt-4 min-h-11 rounded-md bg-slate-900 px-4 text-white text-sm font-semibold">Find something to do</button></div>
+    :query.isLoading?<p className="py-12 text-center text-sm text-slate-500">Checking the calendar…</p>
+    :query.isError?<div role="status" className="rounded border p-5"><p>Couldn't load current listings.</p><button type="button" className="min-h-11 text-sm underline" onClick={()=>void query.refetch()}>Try again</button></div>
+    :saved?<div className="space-y-3">
+     {removeError&&<p role="alert" className="text-sm text-amber-800">{removeError}</p>}
+     <ul className="space-y-3">{plans.map(plan=>{
+      const row=(savedQuery.data||[]).find(e=>e.id===plan.id);
+      if(row&&(!row.event_date||row.event_date>=today))return <EventCard key={plan.id} event={row} cityId={city.id} showDate/>;
+      return <li key={plan.id} className="rounded-md border border-slate-200 p-4 flex items-start gap-2"><div className="flex-1 min-w-0"><p className="font-medium break-words">{plan.title}</p><p className="text-xs text-slate-500 mt-1">{row?"Past listing":"Current listing unavailable — details may have changed."}</p>{plan.date&&<p className="text-xs text-slate-500">Originally saved for {formatFullDate(plan.date)}</p>}</div><button type="button" className="min-h-11 px-2 text-sm underline" aria-label={"Remove saved event: "+plan.title} onClick={()=>{try{remove(plan.id);setRemoveError("");}catch{setRemoveError("Unable to update saved plans.");}}}>Remove</button></li>;
+     })}</ul>
+    </div>
+    :groups.length?<div className="space-y-7"><p role="status" className="text-xs text-slate-500">{filtered.length} listed event{filtered.length===1?"":"s"}</p>{groups.map(([date,items])=><section key={date} aria-label={formatFullDate(date)}><h2 className="mb-3 border-b border-slate-200 pb-2 font-display text-xl font-semibold">{date===today?"Today · ":""}{formatFullDate(date)}</h2><ul className="space-y-2">{items.map(event=><EventCard key={event.id} event={event} cityId={city.id}/>)}</ul></section>)}</div>
+    :<div className="rounded-md border border-dashed border-slate-300 py-10 px-4 text-center"><h2 className="font-display text-xl font-semibold">No matching listings yet</h2><p className="mt-2 text-sm text-slate-600">Try another date, clear a filter, or tell us what's happening.</p><button type="button" className="mt-3 min-h-11 rounded border px-4 text-sm" onClick={clear}>Clear filters</button></div>}
+   {!saved&&!filters.q&&!filters.venue&&filters.when==="all"&&(filters.topic==="all"||filters.topic==="music")&&!!recurring.data?.length&&<section className="mt-7 space-y-3"><h2 className="font-display text-xl font-semibold">Regular entertainment</h2><p className="text-sm text-slate-600">Recurring schedules, not confirmed individual performances.</p><ul className="space-y-2">{recurring.data.slice(0,8).map(event=><EventCard key={event.id} event={event} cityId={city.id}/>)}</ul></section>}
+   <div className="mt-8 border-t border-slate-200 pt-5 space-y-4">
+    <h2 className="font-display text-xl font-semibold">More around town</h2>
+    <div className="grid sm:grid-cols-2 gap-2">
+     <Link to="/nightlife" className="flex min-h-12 items-center gap-2 rounded border border-slate-200 p-3 text-sm font-medium"><Music2 className="h-4 w-4"/>Live music & nightlife <ChevronRight className="ml-auto h-4 w-4"/></Link>
+     <Link to="/eats" className="flex min-h-12 items-center gap-2 rounded border border-slate-200 p-3 text-sm font-medium"><Utensils className="h-4 w-4"/>Dining & local specials <ChevronRight className="ml-auto h-4 w-4"/></Link>
+    </div>
+    <Link to="/submit?kind=event" className="inline-flex min-h-11 items-center text-sm font-medium text-blue-700 hover:underline">Hosting an event? Add it to Brief →</Link>
+    <InlineSubscribeCTA/>
+   </div>
+  </div>
+ </PageShell>;
 }

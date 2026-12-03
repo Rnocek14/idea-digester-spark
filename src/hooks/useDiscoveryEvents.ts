@@ -36,3 +36,15 @@ export function useRecurringDiscovery(){
   return ((data||[]) as EventRow[]).filter(e=>recurringDays(e.metadata).length&&isMusicListing(e)&&canShowEvent(e,city.id));
  },staleTime:5*60_000});
 }
+
+/** Resolve saved IDs directly, not through the deduped or date-limited browse results. */
+export function useSavedDiscovery(cityId:string,ids:readonly string[]){
+ const keys=[...new Set(ids)].sort().slice(0,100);
+ return useQuery({queryKey:["saved-discovery",cityId,keys],enabled:keys.length>0,queryFn:async()=>{
+  const {data,error}=await supabase.from("content_queue").select(DISCOVERY_COLUMNS)
+   .eq("city_id",cityId).in("id",keys).gte("geo_tier",1).lte("geo_tier",2)
+   .in("status",["auto_published","published"]).in("safety_level",["safe","soft_sensitive"]).limit(100);
+  if(error)throw error;
+  return ((data||[]) as EventRow[]).filter(e=>canShowEvent(e,cityId));
+ },staleTime:60_000});
+}
