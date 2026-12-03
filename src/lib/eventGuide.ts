@@ -5,7 +5,7 @@ import { storyPath } from "./slug";
 const weekdays=["monday","tuesday","wednesday","thursday","friday","saturday","sunday"];
 export function recurringDays(metadata:unknown):string[]{
  const m=metadata&&typeof metadata==="object"&&!Array.isArray(metadata)?metadata as Record<string,unknown>:{};
- const days=Array.isArray(m.recurring_days)?m.recurring_days.map(x=>typeof x==="string"?x.trim().toLowerCase():""):[];
+ const days=Array.isArray(m["recurring_days"])?m["recurring_days"].map(x=>typeof x==="string"?x.trim().toLowerCase():""):[];
  return weekdays.filter(d=>days.includes(d));
 }
 export function sourceLink(raw:string|null|undefined):string|null{
@@ -20,7 +20,7 @@ export const venueKey=(event:EventRow)=>canonicalVenue(event);
 export function venueCalendarPath(event:EventRow){const key=venueKey(event);return key?"/events?venue="+encodeURIComponent(key):"/events";}
 export function isMusicListing(event:Pick<EventRow,"title"|"category"|"metadata"|"performer">){
  const m=event.metadata&&typeof event.metadata==="object"&&!Array.isArray(event.metadata)?event.metadata as Record<string,unknown>:{};
- const tags=[...(Array.isArray(m.verticals)?m.verticals:[]),...(Array.isArray(m.content_tags)?m.content_tags:[])];
+ const tags=[...(Array.isArray(m["verticals"])?m["verticals"]:[]),...(Array.isArray(m["content_tags"])?m["content_tags"]:[])];
  return /^(music|nightlife)$/i.test(event.category||"")||tags.some(t=>typeof t==="string"&&/^(nightlife|live.music|music)$/i.test(t))||
  /\b(live music|live entertainment|concert|karaoke|open mic|dj set|trivia night|acoustic performance|jazz night)\b/i.test(event.title)||
  (!!event.performer&&event.title.toLowerCase().includes(event.performer.toLowerCase()+" @ "));

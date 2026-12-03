@@ -1,3 +1,7 @@
+import { discoveryPath,eventGuide,canShowEvent } from "@/lib/eventGuide";
+import { useCityConfig } from "@/hooks/useCityConfig";
+import { discoveryToday } from "@/hooks/useDiscoveryEvents";
+import type {EventRow} from "@/lib/eventUtils";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Utensils, MapPin, Clock, ArrowRight, Star, Calendar, ExternalLink, Heart } from "lucide-react";
@@ -21,6 +25,8 @@ type EatsContent = {
   content_website?: string | null | undefined;
   content: string;
   event_date: string | null;
+  event_time: string | null;
+  performer?: string | null | undefined;
   original_url: string | null;
   image_url: string | null;
   category: string | null;
@@ -133,7 +139,8 @@ const truncate = (text: string, max = 400): string => {
 
 const LakeGenevaEats = () => {
   const today = new Date();
-  const todayStr = format(today, "yyyy-MM-dd");
+  const city=useCityConfig();
+  const todayStr=discoveryToday(city);
 
   // Fetch scraped restaurant data
   const { data: restaurantsData } = useQuery({
@@ -150,24 +157,25 @@ const LakeGenevaEats = () => {
 
   // Fetch eats/dining content
   const { data: eatsContent, isLoading } = useQuery({
-    queryKey: ["eats-content"],
+    queryKey: ["eats-content",city.id,todayStr],
     queryFn: async () => {
-      const { data, error } = await runCityScoped((scoped) =>
-        maybeCity(supabase
+      const { data, error } = await supabase
         .from("content_queue")
-        .select("id, title, summary, content, content_website, event_date, original_url, image_url, category, metadata"), scoped)
+        .select("id, title, summary, content, content_website, event_date, event_time, performer, original_url, image_url, category, metadata,geo_tier,geo_label,source:sources(name)")
+        .eq("city_id",city.id).gte("geo_tier",1).lte("geo_tier",2)
+        .in("safety_level",["safe","soft_sensitive"])
         .in("status", ["published", "auto_published"])
         .or("category.eq.dining,category.eq.restaurant,category.eq.food,metadata->verticals.cs.[\"eats\"],metadata->verticals.cs.[\"dining\"],metadata->verticals.cs.[\"food\"]")
         .order("created_at", { ascending: false })
-        .limit(50)
-      );
+        .limit(50);
 
       if (error) throw error;
       
       // Deduplicate by title (normalized) to avoid showing same story multiple times
       const seen = new Set<string>();
       const deduplicated = (data || []).filter(item => {
-        const key = item.title.toLowerCase().trim();
+        if(item.event_date&&(item.event_date<todayStr||!canShowEvent(item as EventRow,city.id)))return false;
+        const key = item.title.toLowerCase().trim()+"|"+(item.event_date||"");
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -624,7 +632,8 @@ const EatsCard = ({
 }) => {
   const restaurant = extractRestaurant(item.title);
   const [open, setOpen] = useState(false);
-  const rawBody = item.content_website || item.summary || '';
+  const guide=item.event_date?eventGuide(item as unknown as EventRow):null;
+  const rawBody = guide?.lead || item.summary || '';
   const body = rawBody ? truncate(rawBody, 400) : '';
   const sourceHost = getHostname(item.original_url);
   const useFallbackImage = isThirdPartyImage(item.image_url, item.original_url);
@@ -632,6 +641,7 @@ const EatsCard = ({
     ? pickFallbackImage(item.id || item.title)
     : item.image_url;
   
+  if(guide)return <article className="rounded-md border border-slate-200 bg-white p-4 space-y-2"><p className="text-xs text-slate-500">{guide.date} · {guide.time||"Time not supplied"}</p><Link to={discoveryPath(item)} className="block text-base font-semibold hover:text-blue-700">{guide.title}</Link><p className="text-sm text-slate-600">{guide.lead}</p><Link to={discoveryPath(item)} className="inline-flex min-h-10 items-center text-sm text-blue-700 font-medium">Event details →</Link></article>;
   return (
     <>
     <Card
@@ -677,9 +687,9 @@ const EatsCard = ({
                 )}
               </div>
             </div>
-            {!compact && (item.content_website || item.summary) && (
+            {!compact && item.summary && (
               <p className="text-sm text-slate-600 mt-2 line-clamp-2">
-                {item.content_website || item.summary}
+                {item.summary}
               </p>
             )}
             <span className="inline-flex items-center gap-1 text-xs text-orange-600 group-hover:text-orange-700 mt-2">
@@ -721,15 +731,13 @@ const EatsCard = ({
         {item.original_url && (
           <div className="pt-3 border-t">
             <p className="text-xs text-slate-500 mb-2">
-              Summary based on reporting from {sourceHost || 'the original source'}. Read the full story for complete details.
+              Source: {sourceHost || 'local listing'}. Find further details on Brief.
             </p>
             <a
-              href={item.original_url}
-              target="_blank"
-              rel="noopener noreferrer"
+              href={discoveryPath(item)}
               className="inline-flex items-center gap-1 text-sm text-orange-600 hover:text-orange-700"
             >
-              Read the full story at {sourceHost || 'source'} <ExternalLink className="h-3 w-3" />
+              Read on Brief <ExternalLink className="h-3 w-3" />
             </a>
           </div>
         )}

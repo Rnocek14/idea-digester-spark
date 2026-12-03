@@ -100,7 +100,7 @@ export const useLocalFeed = () => {
           .filter((story: any) => {
             // Prevent obviously misclassified regional stories from flooding the local edition.
             if (!story.event_date && cityId === "default" && !isLakeGenevaEditorialItem(story.title || "", story.source?.name || "", story.summary || "")) return false;
-            if (story.event_date && (story.event_date < todayStr || !isPublishableLocalEvent(story, cityId))) return false;
+            if (story.event_date && (story.geo_tier<1 || story.geo_tier>2 || story.event_date < todayStr || !isPublishableLocalEvent(story, cityId))) return false;
             const category = (story.category || '').toLowerCase();
             // Use AI-classified verticals to distinguish marquee local events
             // (e.g. Riviera concerts tagged ["local","nightlife"]) from pure

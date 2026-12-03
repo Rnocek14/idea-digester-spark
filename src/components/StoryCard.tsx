@@ -12,6 +12,7 @@ type StoryCardProps = {
   imageUrl: string | null;
   category: string | null;
   url: string | null;
+  internalPath?: string | undefined;
   sponsored?: boolean | undefined;
   featured?: boolean | undefined; // New: for lead story styling
   priority?: boolean | undefined; // Hint that this is the LCP candidate
@@ -130,6 +131,7 @@ export const StoryCard = ({
   imageUrl,
   category,
   url,
+  internalPath,
   sponsored = false,
   featured = false,
   priority = false,
@@ -140,6 +142,8 @@ export const StoryCard = ({
   meta,
 }: StoryCardProps) => {
   const geoInfo = getGeoInfo(geoTier, geoLabel);
+  const destination=internalPath||url;
+  const external=!internalPath;
   const fallbackImage = getFallbackImage(category, title, id);
   const [imgSrc, setImgSrc] = useState(imageUrl || fallbackImage);
   
@@ -157,8 +161,8 @@ export const StoryCard = ({
   return (
     <article className="group flex h-full flex-col overflow-hidden bg-white">
       <div className={`relative overflow-hidden bg-stone-100 rounded-md ${featured ? 'aspect-[16/9] max-h-[320px]' : 'aspect-[2/1] max-h-[280px]'}`}>
-        {url ? (
-          <a href={url} target="_blank" rel="noopener noreferrer" className="block h-full w-full">
+        {destination ? (
+          <a href={destination} target={external?"_blank":undefined} rel={external?"noopener noreferrer":undefined} className="block h-full w-full">
             <img
               src={imgSrc}
               alt={`${title} — Lake Geneva ${category || 'news'} story`}
@@ -208,11 +212,11 @@ export const StoryCard = ({
           )}
         </div>
 
-        {url ? (
+        {destination ? (
           <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={destination}
+            target={external?"_blank":undefined}
+            rel={external?"noopener noreferrer":undefined}
             className="block"
           >
             <h3
@@ -253,11 +257,11 @@ export const StoryCard = ({
         {id && (
           <p className="mt-1 text-[11px] text-slate-500">
             <Link
-              to={storyPath(id, title)}
+              to={internalPath||storyPath(id, title)}
               className="hover:text-blue-700 hover:underline underline-offset-2"
               aria-label={`Permalink for "${title}"`}
             >
-              Permalink
+              {internalPath?"Read on Brief →":"Permalink"}
             </Link>
           </p>
         )}

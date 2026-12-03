@@ -1,3 +1,5 @@
+import { useCityConfig } from "@/hooks/useCityConfig";
+import { eventPath,sourceLink,discoveryPath } from "@/lib/eventGuide";
 import { usePageView, pillarFromCategory } from "@/lib/trackStoryEvent";
 import { getSiteOrigin } from "@/lib/cityId";
 import { useEffect } from "react";
@@ -10,7 +12,6 @@ import { PublicFooter } from "@/components/PublicFooter";
 import { PageMeta } from "@/components/PageMeta";
 import { StoryReactions } from "@/components/StoryReactions";
 import { extractStoryId, storyPath } from "@/lib/slug";
-import { cleanScrapedBody, scrapedExcerpt } from "@/lib/cleanScrapedBody";
 import { format } from "date-fns";
 
 /**
@@ -73,9 +74,10 @@ function sourceDomain(url?: string | null): string | null {
 export default function StoryDetail() {
   const { idOrSlug = "" } = useParams();
   const id = extractStoryId(idOrSlug);
+  const city=useCityConfig();
 
   const { data: story, isLoading, error } = useQuery({
-    queryKey: ["story", id],
+    queryKey: ["story", city.id,id],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("content_queue")
@@ -83,7 +85,8 @@ export default function StoryDetail() {
           "id, title, summary, content, category, image_url, original_url, publish_date, created_at, updated_at, event_date, event_time, geo_label, geo_tier, author, metadata"
         )
         .eq("id", id)
-        .in("status", ["published", "auto_published", "approved"])
+        .eq("city_id",city.id)
+        .in("status", ["published", "auto_published"])
         .in("safety_level", ["safe", "soft_sensitive"])
         .maybeSingle();
       if (error) throw error;
@@ -100,16 +103,17 @@ export default function StoryDetail() {
     entityType: "content_queue",
     entityId: story?.id ?? null,
     slug: idOrSlug,
-    enabled: !!story?.id,
+    enabled: !!story?.id&&!story.event_date,
   });
 
   const { data: related = [] } = useQuery({
-    queryKey: ["story-related", story?.category, id],
+    queryKey: ["story-related",city.id, story?.category, id],
     queryFn: async () => {
       if (!story?.category) return [];
       const { data } = await supabase
         .from("content_queue")
-        .select("id, title, category")
+        .select("id, title, category,event_date")
+        .eq("city_id",city.id)
         .in("status", ["published", "auto_published"])
         .in("safety_level", ["safe", "soft_sensitive"])
         .eq("category", story.category)
@@ -124,7 +128,7 @@ export default function StoryDetail() {
   // Canonical redirect: if the URL is missing the slug prefix, replace it
   // in-place with the pretty version (no extra render trip for crawlers).
   useEffect(() => {
-    if (!story) return;
+    if (!story||story.event_date) return;
     const pretty = storyPath(story.id, story.title);
     if (`/stories/${idOrSlug}` !== pretty && typeof window !== "undefined") {
       window.history.replaceState({}, "", pretty);
@@ -165,16 +169,18 @@ export default function StoryDetail() {
     );
   }
 
+  if(story.event_date)return <Navigate to={eventPath(story.id)} replace/>;
   const path = storyPath(story.id, story.title);
   const publishedISO = story.publish_date || story.created_at;
   const modifiedISO = story.updated_at || publishedISO;
   // Scraper artifacts must never become the search snippet — the raw body
   // begins "[Skip to main content](…)" whenever the voice rewrite hasn't run.
   const description =
-    story.summary || scrapedExcerpt(story.content) || story.title;
+    story.summary || story.title;
 
   const guides = CATEGORY_GUIDES[story.category || ""] || [];
-  const domain = sourceDomain(story.original_url);
+  const sourceUrl=sourceLink(story.original_url);
+  const domain = sourceDomain(sourceUrl);
   const categoryLabel = (story.category || "news").replace(/_/g, " ");
   const placeLabel = story.geo_label || "Lake Geneva, Wisconsin";
   const dateLong = publishedISO
@@ -295,11 +301,7 @@ export default function StoryDetail() {
           </p>
         )}
 
-        {cleanScrapedBody(story.content) && (
-          <div className="prose prose-slate max-w-none text-[15.5px] leading-relaxed text-slate-800 mb-8 whitespace-pre-line">
-            {cleanScrapedBody(story.content)}
-          </div>
-        )}
+        {!story.summary&&<p className="text-sm text-slate-600 mb-6">A Brief summary is not available for this story yet. See the credited source for the original reporting.</p>}
 
         {/* About this story — always rendered. Adds on-page context and
             internal links so the page isn't thin when content is empty,
@@ -316,7 +318,7 @@ export default function StoryDetail() {
               <>
                 , as reported by{" "}
                 <a
-                  href={story.original_url || "#"}
+                  href={sourceUrl||"#"}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-blue-700 hover:underline"
@@ -359,9 +361,9 @@ export default function StoryDetail() {
           </div>
         )}
 
-        {story.original_url && (
+        {sourceUrl && (
           <a
-            href={story.original_url}
+            href={sourceUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors"
@@ -380,7 +382,7 @@ export default function StoryDetail() {
               {related.map((r) => (
                 <li key={r.id}>
                   <Link
-                    to={storyPath(r.id, r.title)}
+                    to={discoveryPath(r)}
                     className="text-[15px] text-slate-800 hover:text-blue-700 leading-snug"
                     style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
                   >
