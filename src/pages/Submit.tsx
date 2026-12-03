@@ -232,7 +232,7 @@ function LocalLoveForm({
   );
 }
 
-function TipForm({ business = false, notice = false, photo = false }: { business?: boolean; notice?:boolean; photo?:boolean }) {
+function TipForm({ business = false, notice = false, photo = false, directory = false }: { business?: boolean; notice?:boolean; photo?:boolean; directory?:boolean }) {
   const [noticeKind,setNoticeKind]=useState<string>("announcement");
   const [v, setV] = useState<Record<string, string>>({});
   const [hp, setHp] = useState("");
@@ -250,11 +250,11 @@ function TipForm({ business = false, notice = false, photo = false }: { business
       await submit({
         kind: "tip",
         honeypot: hp,
-        body: notice ? noticeRequest(noticeKind,v["body"]) : photo ? "Local photo suggestion: "+v["body"] : business ? "Business update: " + v["body"] : v["body"],
+        body: notice ? noticeRequest(noticeKind,v["body"]) : photo ? "Local photo suggestion: "+v["body"] : directory ? "Directory suggestion: "+v["body"] : business ? "Business update: " + v["body"] : v["body"],
         submitter_name: v["submitter_name"] || undefined,
         submitter_email: v["submitter_email"] || undefined,
       });
-      toast.success(notice?"Notice request received for editorial review.":photo?"Photo suggestion received for rights review.":"Got it. Thanks for the tip.");
+      toast.success(notice?"Notice request received for editorial review.":photo?"Photo suggestion received for rights review.":directory?"Listing suggestion received for review.":"Got it. Thanks for the tip.");
       setV({});
     } catch (err: any) {
       toast.error(err?.message || "Could not submit. Try again.");
@@ -268,23 +268,23 @@ function TipForm({ business = false, notice = false, photo = false }: { business
       <HoneyPot value={hp} onChange={setHp} />
       <div>
         {notice&&<label className="mb-3 block text-sm font-medium">Notice type<select aria-label="Notice type" value={noticeKind} onChange={e=>setNoticeKind(e.target.value)} className="mt-1 min-h-11 w-full rounded border px-3">{NOTICE_TYPES.map(t=><option key={t.key} value={t.key}>{t.label}</option>)}</select></label>}
-        <Label htmlFor="tip-body">{notice?"What should neighbors know?":photo?"Tell us about the photograph":business ? "What’s new at your business?" : "What should we look into?"}</Label>
+        <Label htmlFor="tip-body">{notice?"What should neighbors know?":photo?"Tell us about the photograph":directory?"What should we add or correct?":business ? "What’s new at your business?" : "What should we look into?"}</Label>
         <Textarea
           id="tip-body"
           rows={5}
-          maxLength={notice||photo||business?1850:2000}
+          maxLength={notice||photo||business||directory?1850:2000}
           value={v["body"] || ""}
           onChange={(e) => set("body", e.target.value)}
-          placeholder={notice?"Description, relevant dates and a public organizer or source link. No private addresses or urgent reports.":photo?"Location, date, photographer, photo link and permission to share.":business ? "Business name, what’s new, date, location and a website or source link." : "A story idea, a memory, a heads-up. Links welcome."}
+          placeholder={notice?"Description, relevant dates and a public organizer or source link. No private addresses or urgent reports.":photo?"Location, date, photographer, photo link and permission to share.":directory?"Business or place name, location, public website and the information we should add or correct.":business ? "Business name, what’s new, date, location and a website or source link." : "A story idea, a memory, a heads-up. Links welcome."}
           required
         />
       </div>
       <SharedFields values={v} set={set} />
       <p className="text-xs text-slate-500">
-        {notice?"Your request stays private until an editor writes a separate public notice. Not for emergencies.":photo?"This is a suggestion, not an upload. We check permission before using images.":"Tips stay private. If we use yours in a story, we’ll reach out first."}
+        {notice?"Your request stays private until an editor writes a separate public notice. Not for emergencies.":photo?"This is a suggestion, not an upload. We check permission before using images.":directory?"Your suggestion is private. We verify details before updating the public listing.":"Tips stay private. If we use yours in a story, we’ll reach out first."}
       </p>
       <Button type="submit" disabled={submitting} className="w-full sm:w-auto">
-        {submitting ? "Sending…" : notice?"Send notice for review":photo?"Send photo suggestion":"Send tip"}
+        {submitting ? "Sending…" : notice?"Send notice for review":photo?"Send photo suggestion":directory?"Send listing suggestion":"Send tip"}
       </Button>
     </form>
   );
@@ -296,6 +296,7 @@ export default function Submit() {
   const business = params.get("topic") === "business";
   const notice=city.id==="default"&&params.get("topic")==="notice";
   const photo=city.id==="default"&&params.get("topic")==="photo";
+  const directory=city.id==="default"&&params.get("topic")==="directory";
   const initialKind = (params.get("kind") as Kind) || "event";
   const [tab, setTab] = useState<Kind>(
     initialKind === "local_love" || initialKind === "tip" || initialKind === "event"
@@ -348,7 +349,7 @@ export default function Submit() {
                 initialBodyPrefix={shorePathContext?.prefix}
               />
             </TabsContent>
-            <TabsContent value="tip"><TipForm key={notice?"notice":photo?"photo":business?"business":"tip"} business={business} notice={notice} photo={photo} /></TabsContent>
+            <TabsContent value="tip"><TipForm key={notice?"notice":photo?"photo":directory?"directory":business?"business":"tip"} business={business} notice={notice} photo={photo} directory={directory}/></TabsContent>
           </div>
         </Tabs>
 

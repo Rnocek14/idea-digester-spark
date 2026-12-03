@@ -1,3 +1,4 @@
+import { placeTypeKeywords } from "./placeCategories";
 /**
  * Lightweight, deterministic search for the public local index.
  * No generated facts, external calls, hidden listings, or sponsor boost.
@@ -60,12 +61,12 @@ type Field={words:string[];weight:number;fuzzy:boolean};
 function field(values:readonly (string|null|undefined)[],weight:number,fuzzy:boolean):Field{
   return {words:normalizeSearch(values.filter(Boolean).join(" ").slice(0,2000)).split(" ").filter(Boolean),weight,fuzzy};
 }
-export type LocalSearchFields={title:string;context?:readonly (string|null|undefined)[];details?:readonly (string|null|undefined)[];keywords?:readonly (string|null|undefined)[]};
+export type LocalSearchFields={title:string;context?:readonly (string|null|undefined)[];details?:readonly (string|null|undefined)[];keywords?:readonly (string|null|undefined)[];structured?:readonly string[]};
 /** -1 means no match; 0 is an unfiltered browse. Exact names outrank broad metadata. */
 export function localSearchScore(query:string,record:LocalSearchFields):number{
   if(!query.trim())return 0;
   const q=searchWords(query);if(!q.length)return -1;
-  const fields=[field([record.title],12,true),field(record.context||[],7,true),field(record.details||[],3,false),field(record.keywords||[],4,false)];
+  const fields=[field([record.title],12,true),field(record.context||[],7,true),field(record.structured||[],9,false),field(record.details||[],3,false),field(record.keywords||[],4,false)];
   let total=0,typos=0;
   for(const token of q){
     let best=0,usedTypo=false;
@@ -90,9 +91,9 @@ export function localSearchScore(query:string,record:LocalSearchFields):number{
   else if(title.startsWith(phrase))total+=80;
   return total;
 }
-export type SearchablePlace={name:string;category?:string|null;address?:string|null;description?:string|null};
+export type SearchablePlace={name:string;category?:string|null;address?:string|null;description?:string|null;categories?:readonly string[]|null};
 export function placeSearchScore(query:string,p:SearchablePlace){
-  return localSearchScore(query,{title:p.name,context:[p.category,p.address],details:[p.description]});
+  return localSearchScore(query,{title:p.name,context:[p.category,p.address],structured:placeTypeKeywords(p.categories),details:[p.description]});
 }
 export function rankLocalPlaces<T extends SearchablePlace>(query:string,places:readonly T[]):T[]{
   return places.map(place=>({place,score:placeSearchScore(query,place)})).filter(x=>x.score>=0)

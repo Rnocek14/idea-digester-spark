@@ -3101,6 +3101,7 @@ export type Database = {
       sources: {
         Row: {
           category: string | null
+          city_id: string
           consecutive_zero_runs: number
           content_confidence_score: number
           created_at: string
@@ -3131,6 +3132,7 @@ export type Database = {
         }
         Insert: {
           category?: string | null
+          city_id?: string
           consecutive_zero_runs?: number
           content_confidence_score?: number
           created_at?: string
@@ -3161,6 +3163,7 @@ export type Database = {
         }
         Update: {
           category?: string | null
+          city_id?: string
           consecutive_zero_runs?: number
           content_confidence_score?: number
           created_at?: string
