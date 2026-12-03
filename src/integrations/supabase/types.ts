@@ -406,6 +406,7 @@ export type Database = {
       }
       business_stories: {
         Row: {
+          city_id: string
           ai_draft: string | null
           ai_draft_generated_at: string | null
           approved_at: string | null
@@ -434,6 +435,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          city_id?: string
           ai_draft?: string | null
           ai_draft_generated_at?: string | null
           approved_at?: string | null
@@ -462,6 +464,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          city_id?: string
           ai_draft?: string | null
           ai_draft_generated_at?: string | null
           approved_at?: string | null
