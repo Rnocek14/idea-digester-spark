@@ -1,3 +1,4 @@
+import { localRecordPath } from "@/lib/localSharing";
 import { ArrowRight, CalendarDays, Compass, MapPin, Store } from "lucide-react";
 import { Link } from "@/lib/router-compat";
 import { useCityConfig } from "@/hooks/useCityConfig";
@@ -5,7 +6,6 @@ import { useDiscoveryEvents } from "@/hooks/useDiscoveryEvents";
 import { useLocalPlaces } from "@/hooks/useLocalPlaces";
 import { dailyLocalGuide, featuredLocalPlace, weeklyTradition } from "@/lib/townExperience";
 import { eventGuide, eventPath } from "@/lib/eventGuide";
-import { localSearchPath } from "@/lib/localDiscovery";
 import { seasonalGuide, townPostcard } from "@/lib/townAtmosphere";
 import TownPhoto from "@/components/TownPhoto";
 
@@ -39,7 +39,7 @@ export default function TownDiscoveries({ onExplore, full = false }: { onExplore
           <div className="min-w-0 flex-1"><p className={label}>A little town tradition</p><h3 className={heading}>{tradition.title}</h3><p className="mt-1 text-sm leading-relaxed text-[#505a52]">{tradition.description}</p></div>
           <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-[#627064]" aria-hidden="true"/>
         </Link>
-        {place ? <Link to={localSearchPath("/directory",place.name)} className={tile}>
+        {place ? <Link to={localRecordPath("place",place.id)} className={tile}>
           <Store className="mt-1 h-5 w-5 shrink-0 text-brief-secondary" aria-hidden="true"/>
           <div className="min-w-0 flex-1"><p className={label}>From Main Street · {categoryLabels[place.category || ""] || "Local place"}</p><h3 className={heading}>{place.name}</h3><p className="mt-1 break-words text-sm text-[#505a52]">{place.address}</p><p className="mt-2 text-xs text-[#627064]">From our local directory · see details</p></div>
           <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-[#627064]" aria-hidden="true"/>

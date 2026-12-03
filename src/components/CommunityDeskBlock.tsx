@@ -5,6 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@/lib/router-compat";
 import { supabase } from "@/integrations/supabase/client";
 import { Heart, Mic, PenSquare, Store, ArrowRight } from "lucide-react";
+import { localRecordPath } from "@/lib/localSharing";
+import ShareLocalRecord from "@/components/ShareLocalRecord";
 
 type Love = {
   id: string;
@@ -60,6 +62,7 @@ export default function CommunityDeskBlock({ compact = false }: { compact?: bool
         {love.subject_name && <p className="font-display text-lg font-semibold text-brief-ink">{love.subject_name}</p>}
         <p className="mt-1 line-clamp-3 font-serif text-[15px] leading-relaxed text-[#505a52]">{love.body}</p>
         <p className="mt-2 text-xs text-[#59655b]">— {love.submitter_name || "A neighbor"}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2"><Link to={localRecordPath("note",love.id)} className="inline-flex min-h-11 items-center text-sm font-semibold text-brief-accent hover:underline">Read the note →</Link><ShareLocalRecord kind="note" id={love.id} title={love.subject_name||"A little local love"}/></div>
       </div> : voice ? <div>
         <p className="font-display text-lg font-semibold text-brief-ink">{voice.title}</p>
         {voice.excerpt && <p className="mt-1 line-clamp-3 font-serif text-[15px] leading-relaxed text-[#505a52]">{voice.excerpt}</p>}
@@ -87,7 +90,7 @@ export default function CommunityDeskBlock({ compact = false }: { compact?: bool
       <div className="grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#e3ded2]">
         {/* Local Love */}
         <Link
-          to="/community/local-love"
+          to={love?localRecordPath("note",love.id):"/community/local-love"}
           className="block p-4 sm:p-5 hover:bg-[#f8f3e9] transition-colors group"
         >
           <div className="flex items-center gap-1.5 text-xs font-semibold text-[#9b5948]">

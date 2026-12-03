@@ -1,3 +1,4 @@
+import { localRecordPath } from "@/lib/localSharing";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Search, X } from "lucide-react";
 import { Link } from "@/lib/router-compat";
@@ -72,7 +73,7 @@ export default function LocalDiscovery({ stories = [], now }: { stories?: Search
               {matchedPlaces.length > 0 && <div>
                 <h2 className="mb-2 text-xs font-semibold text-[#5c685f]">Local places</h2>
                 <ul className="divide-y divide-[#e6e2d8]">
-                  {matchedPlaces.map(place => <li key={place.id}><Link to={localSearchPath("/directory",place.name)} className="flex min-h-12 items-center justify-between gap-3 py-2 text-sm font-semibold text-brief-ink hover:underline"><span className="min-w-0 break-words">{place.name}<span className="block text-xs font-normal text-[#5c685f]">{place.address || place.category}</span></span><ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-[#627066]"/></Link></li>)}
+                  {matchedPlaces.map(place => <li key={place.id}><Link to={localRecordPath("place",place.id)} className="flex min-h-12 items-center justify-between gap-3 py-2 text-sm font-semibold text-brief-ink hover:underline"><span className="min-w-0 break-words">{place.name}<span className="block text-xs font-normal text-[#5c685f]">{place.address || place.category}</span></span><ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-[#627066]"/></Link></li>)}
                 </ul>
               </div>}
               {matchedEvents.length > 0 && <div>

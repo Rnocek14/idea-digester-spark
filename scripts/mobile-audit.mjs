@@ -418,19 +418,37 @@ async function main() {
           await page.route('**/rest/v1/business_profiles**',async route=>{
             const req=route.request(),cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,OPTIONS','content-type':'application/json'}
             if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
-            const rows=[{id:'dining-fixture',name:'Test Lakeside Cafe',category:'dining',address:'1 Example Street',description:'Cafe'},{id:'service-fixture',name:'Test Repair',category:'service',address:'2 Example Street'}]
+            const rows=[{id:'55555555-5555-4555-8555-555555555555',name:'Test Lakeside Cafe',category:'dining',address:'1 Example Street',description:'Cafe',status:'active'},{id:'66666666-6666-4666-8666-666666666666',name:'Test Repair',category:'service',address:'2 Example Street',status:'active'}].filter(row=>{const id=new URL(req.url()).searchParams.get('id');return !id||id==='eq.'+row.id})
             return route.fulfill({status:200,headers:cors,body:JSON.stringify(req.headers()['accept']?.includes('object+json')?null:rows)})
           })
           await page.goto(base+'/eats',{waitUntil:'domcontentloaded'})
           const finder=page.getByRole('region',{name:'Find somewhere to eat'})
           await finder.getByRole('link',{name:/Test Lakeside Cafe/}).waitFor()
           if(await finder.getByText('Test Repair',{exact:true}).count())throw Error('Non-dining listing in dining finder')
+          stage='shareable dining listing'
+          await finder.getByRole('link',{name:/Test Lakeside Cafe/}).click()
+          await page.getByRole('heading',{name:'Test Lakeside Cafe',exact:true}).waitFor()
+          if(!page.url().includes('place=55555555-5555-4555-8555-555555555555'))throw Error('Place link did not preserve exact record')
+          if(await page.getByRole('heading',{name:'Test Repair',exact:true}).count())throw Error('Unrelated business on focused listing')
+          await page.getByRole('button',{name:'Share this place: Test Lakeside Cafe',exact:true}).waitFor()
+          await page.goBack({waitUntil:'domcontentloaded'})
           await finder.getByRole('searchbox',{name:'Search places to eat'}).fill('no match')
           await finder.getByText(/No matching dining places/).waitFor()
           stage='fish fry guide'
           await page.goto(base+'/eats/fish-fry',{waitUntil:'domcontentloaded'})
           await page.getByRole('region',{name:'Upcoming fish fry events'}).getByRole('link',{name:/Fish Fry - Test Listing/}).waitFor()
-          console.log('['+vp.name+'] town tabs, agenda, news order, search/calendar parity, dining and fish fry journeys: passed')
+          stage='shareable neighbor note'
+          await page.route('**/rest/v1/community_submissions**',async route=>{
+            const req=route.request(),cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,OPTIONS','content-type':'application/json'}
+            if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
+            const rows=[{id:'77777777-7777-4777-8777-777777777777',subject_name:'A lovely local note',body:'Thank you to the neighbors.',category:'people',submitter_name:'The Brief Editors',created_at:new Date().toISOString()}].filter(row=>{const id=new URL(req.url()).searchParams.get('id');return !id||id==='eq.'+row.id})
+            return route.fulfill({status:200,headers:cors,body:JSON.stringify(rows)})
+          })
+          await page.goto(base+'/community/local-love?note=77777777-7777-4777-8777-777777777777',{waitUntil:'domcontentloaded'})
+          await page.getByRole('button',{name:'Share this note: A lovely local note',exact:true}).waitFor()
+          await page.goto(base+'/community/local-love?note=88888888-8888-4888-8888-888888888888',{waitUntil:'domcontentloaded'})
+          await page.getByText('This note is unavailable or no longer published.',{exact:true}).waitFor()
+          console.log('['+vp.name+'] town tabs, agenda, news order, search/calendar parity, dining, fish fry and public-record links: passed')
         } catch(e) {
           console.log('['+vp.name+'] ERROR town discovery ('+stage+'): '+e.message.slice(0,1200))
           failures.push({vp:vp.name,route:'town-discovery',error:e.message})
