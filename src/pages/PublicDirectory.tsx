@@ -1,3 +1,4 @@
+import PublicBusinessStories from "@/components/PublicBusinessStories";
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -295,6 +296,7 @@ const PublicDirectory = () => {
           </section>
         )}
 
+        {focused&&sortedBusinesses.length===1&&<PublicBusinessStories businessId={sortedBusinesses[0]!.id}/>}
         {/* CTA */}
         <section className="mt-10 rounded-xs border border-slate-100 bg-white/80 px-5 py-4 text-sm text-slate-700 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-3">
