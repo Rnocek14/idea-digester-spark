@@ -7,7 +7,7 @@ export default function FeatureShareKit({subject,headline,section,path,photoUrl}
  const city=useCityConfig(),[open,setOpen]=useState(false),[format,setFormat]=useState<FeatureFormat>("portrait"),[photo,setPhoto]=useState(false);
  const [busy,setBusy]=useState(false),[asset,setAsset]=useState<{url:string;blob:Blob;format:FeatureFormat;photoIncluded:boolean;photoRequested:boolean}|null>(null),[message,setMessage]=useState(""),[fallback,setFallback]=useState("");
  const assetUrl=useRef<string|null>(null),generation=useRef(0),alive=useRef(true);
- const input:FeatureGraphicInput={siteName:city.site_name,siteDomain:city.site_domain,cityName:city.city_name,motif:city.theme.motif,section,subject,headline,photoUrl};
+ const input:FeatureGraphicInput={siteName:city.site_name,siteDomain:city.site_domain,cityName:city.city_name,motif:city.theme.motif,section,subject,headline,photoUrl:photoUrl??null};
  const link=new URL(path,getSiteOrigin(city.site_domain)).toString(),caption=featureCaption(input,link);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;generation.current++;if(assetUrl.current)URL.revokeObjectURL(assetUrl.current)}},[]);
  function invalidate(){generation.current++;if(assetUrl.current){URL.revokeObjectURL(assetUrl.current);assetUrl.current=null}setAsset(null);setMessage("");setBusy(false)}
