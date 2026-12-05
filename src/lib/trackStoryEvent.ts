@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
+import { matchesBusinessStoryShare } from "@/lib/localSharing";
+import { captureCampaign } from "@/lib/briefCampaigns";
 
 export type ContentPillar =
   | "news"
@@ -151,7 +153,10 @@ export function usePageView(args: {
     if (seen.current === key) return;
     seen.current = key;
 
-    void trackStoryEvent({ pillar, eventType: "detail_view", entityType, entityId, slug });
+    const taggedBusinessStory=entityType==="business_story"&&matchesBusinessStoryShare(entityId,window.location.search);
+    if(taggedBusinessStory)captureCampaign();
+    const metadata=taggedBusinessStory?{business_story_share:true}:undefined;
+    void trackStoryEvent({ pillar, eventType: "detail_view", entityType, entityId, slug, metadata });
 
     let deepEnough = false;
     const onScroll = () => {
@@ -165,7 +170,7 @@ export function usePageView(args: {
 
     const timer = window.setTimeout(() => {
       if (!deepEnough) return;
-      void trackStoryEvent({ pillar, eventType: "detail_read_complete", entityType, entityId, slug });
+      void trackStoryEvent({ pillar, eventType: "detail_read_complete", entityType, entityId, slug, metadata });
     }, READ_DWELL_MS);
 
     return () => {

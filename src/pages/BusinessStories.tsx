@@ -1,4 +1,5 @@
 import {useCallback,useEffect,useState} from "react";
+import BusinessStoryImpact from "@/components/BusinessStoryImpact";
 import {supabase} from "@/integrations/supabase/client";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
@@ -99,5 +100,6 @@ export default function BusinessStories(){
  <label className="block text-sm font-medium">Public source attribution<Input value={citation} onChange={e=>setCitation(e.target.value)} maxLength={300}/></label>
  <Button disabled={busy||loading} onClick={()=>void create()}>Create private draft</Button></Card>
  <Card className="space-y-3 p-4"><h2 className="text-lg font-semibold">Invite a business</h2><p className="text-sm text-muted-foreground">Prepare an invitation for a business you know. Nothing is sent automatically. Free editorial consideration, not guaranteed publication.</p><Button variant="outline" onClick={()=>setInvite(businessStoryInvite(name,"Lake Geneva Brief",ORIGIN))}>Prepare invitation{ name?" for "+name:""}</Button>{invite&&<><Textarea readOnly value={invite} rows={5} onFocus={e=>e.target.select()}/><Button variant="outline" onClick={async()=>{try{await navigator.clipboard.writeText(invite);setMessage("Invitation copied. Nothing was sent.")}catch{setMessage("Select the invitation text to copy it.")}}}>Copy invitation</Button></>}</Card>
+ {!loading&&!error&&<BusinessStoryImpact stories={stories.filter(s=>s.status==="published").map(s=>({id:s.id,business_name:s.business_name,headline:s.headline}))}/>}
  <section className="space-y-3"><h2 className="text-lg font-semibold">Story queue</h2>{!loading&&!error&&!stories.length&&<p className="text-sm text-muted-foreground">No drafts yet.</p>}{stories.map(s=><StoryReview key={s.id} story={s} busy={busy||loading} onGenerate={()=>void generate(s)} onPublish={(body,source)=>void publish(s,body,source)} onStatus={status=>void changeStatus(s,status)}/>)}</section></div>
 }

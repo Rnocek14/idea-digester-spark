@@ -64,7 +64,7 @@ export default function BusinessesIndex() {
           <span className="mx-2 text-slate-400">/</span>
           <span className="text-slate-900">Local businesses</span>
         </nav>
-        <h1 className="font-display text-3xl sm:text-4xl text-slate-900 tracking-tight">
+        {story===null&&<><h1 className="font-display text-3xl sm:text-4xl text-slate-900 tracking-tight">
           {city.city_name} local businesses
         </h1>
         <p className="mt-3 text-slate-700 max-w-2xl">
@@ -73,7 +73,7 @@ export default function BusinessesIndex() {
           places that come up in conversation.
         </p>
 
-        <Link to="/directory" className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-700">Browse all local businesses →</Link>
+        <Link to="/directory" className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-700">Browse all local businesses →</Link></>}
         <PublicBusinessStories storyParam={story}/>
         {pilot&&story===null&&<><h2 className="mt-8 font-display text-xl font-semibold text-slate-900">Featured local guides</h2>
         <ul className="mt-4 space-y-4">
@@ -90,13 +90,13 @@ export default function BusinessesIndex() {
           ))}
         </ul></>}
 
-        <p className="mt-10 text-sm text-slate-600">
+        {story===null&&<p className="mt-10 text-sm text-slate-600">
           Looking for something bigger?{" "}
           <Link to="/guides" className="text-blue-700 hover:underline">
             Browse local guides
           </Link>
           .
-        </p>
+        </p>}
       </main>
     </div>
   );

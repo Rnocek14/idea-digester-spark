@@ -23,7 +23,7 @@ export function campaignUrl(path: string, code: string): string {
 
 // First valid campaign within this browser tab; separate from referral rewards.
 export function captureCampaign(): string | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined" || window.navigator.doNotTrack === "1") return null;
   const incoming = validCampaign(new URLSearchParams(window.location.search).get("campaign"));
   try {
     const stored = validCampaign(window.sessionStorage.getItem("brief-campaign-v1"));
